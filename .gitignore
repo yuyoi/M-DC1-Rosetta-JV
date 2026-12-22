@@ -1,0 +1,27 @@
+# Whitelist: only what is named here can ever be added. No Roland ROM, listing, manual, build or photo.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/THIRD_PARTY.md
+!/docs/
+/docs/*
+!/docs/FINDINGS.md
+!/docs/EMU_NOTES.md
+!/docs/screens.png
+!/docs/wiring_screen.png
+!/firmware/
+/firmware/*
+!/firmware/mdc1_panel/
+/firmware/mdc1_panel/build/
+!/tools/
+/tools/ref_*/
+__pycache__/
+*.bin
+*.elf
+*.map
+*.syx
+*.wav
+*.zip
+*.pdf

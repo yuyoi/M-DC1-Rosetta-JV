@@ -1,0 +1,8 @@
+# MDC1 panel, 16 MB flash. Same layout as the S2000 panel: two 4 MB programs (running + next update), the rest is a FAT disk for patch libraries and pictures. Don't move these: an update over Wi-Fi can't change them.
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x5000
+otadata,  data, ota,      0xe000,   0x2000
+app0,     app,  ota_0,    0x10000,  0x400000
+app1,     app,  ota_1,    0x410000, 0x400000
+ffat,     data, fat,      0x810000, 0x7E0000
+coredump, data, coredump, 0xFF0000, 0x10000
