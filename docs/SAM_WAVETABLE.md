@@ -58,6 +58,12 @@ Three rules this turned up:
 - **Two loops in a row must not overlap** (except: same end, or same start), or the CPU cannot tell from the address when the voice has jumped.
 - **Extra voices per key do not add up on the chip yet.** The table above adds the loops in phase. On the chip model the phases walk apart, and 2 or 4 voices matched no better than 1 (8.3 and 8.1 dB). The 4-loop rows of that table are PC arithmetic only, until the voices are kept in step.
 
+## It runs on the real unit
+
+The same seagull, on the real M-DC1, no ROM burn: 422 bytes of code and a table of 408 loop rows go into the unit's RAM over MIDI, one byte starts it, and voice 27 walks through 299 free loops of Roland's own wave ROM for 3.6 seconds. It is the gull. 8 plays out of 8 ran to the end.
+
+One thing the real chip does that the chip model does not: right after a new loop address is written, the address read-back can still show that written value. The first version believed it, moved the end too early, and the voice ran off (2 plays out of 5 stopped early). The fix: wait about 100 microseconds after the write, 50 between asking and reading, and believe it only when two looks in a row agree.
+
 ## Not done yet
 
 - Nothing of this on a real M-DC1.
