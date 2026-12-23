@@ -31,6 +31,7 @@ or builds, share this repo.
 |---|---|
 | New sounds from Roland's own ROM bytes ([jump list](docs/JUMP_LIST.md)) | **real unit**, one voice, firmware paused |
 | Those sounds played from the keys, next to Roland's own notes (`tools/build_keys.py`) | emulator + chip model only. Not burned, not heard on a unit |
+| [Rosetta SAM Wavetable](docs/SAM_WAVETABLE.md): 28 keys at once on loops the chip plays by itself | experiment passed in the emulator + chip model. Rough copy of a sound so far. Not on a unit yet |
 | Our ROM in the IC10 socket, ESP32 talking to it over the MIDI lines | **real unit** |
 | Fast link, 312500 baud both ways (MIDI is 31250) | **real unit**, about 21 KB/s, no damaged block |
 | Copying the 10 MB of wave ROM over MIDI (`tools/dump_waves.py`) | **real unit** |
@@ -68,4 +69,4 @@ Needs your own dump, LLVM and LovyanGFX.
 - `python tools/esp_sim.py`: ESP and M-DC1 together, page at http://127.0.0.1:8099
 - `python tools/test_screen.py`, `tools/test_library.py`, `tools/test_panel.py`, `tools/test_fast.py`, `tools/test_jumps.py`: the tests
 
-More: [the jump list](docs/JUMP_LIST.md), [what's inside the firmware](docs/FINDINGS.md), [the emulator](docs/EMU_NOTES.md), [third party](THIRD_PARTY.md). MIT licence.
+More: [the jump list](docs/JUMP_LIST.md), [Rosetta SAM Wavetable](docs/SAM_WAVETABLE.md), [what's inside the firmware](docs/FINDINGS.md), [the emulator](docs/EMU_NOTES.md), [third party](THIRD_PARTY.md). MIT licence.

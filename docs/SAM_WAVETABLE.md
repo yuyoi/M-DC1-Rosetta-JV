@@ -1,0 +1,62 @@
+# Rosetta SAM Wavetable technique
+
+**SAM = Small Audio Model.** Named by JSW (JunkSmith Wizard / [yuyoi](https://github.com/yuyoi)) on 23 December 2026.
+
+**Status: experiment passed in the emulator.** That means a CPU emulator of the M-DC1 running our ROM, wired to a software model of the sound chip. It has not run on a real unit yet.
+
+## The idea
+
+The [jump list](JUMP_LIST.md) plays any sound from Roland's own ROM bytes, but the CPU has to feed every jump. That is about 4 voices.
+
+SAM Wavetable gives up the exact copy and gets all the voices back:
+
+1. **A free loop.** A stretch of wave ROM whose steps add up to zero. A voice that loops over it ends every lap exactly where it began, so the chip circles in it by itself. No CPU.
+2. **A book of them.** One 10 MB set of wave ROMs holds about 2000 to 3000 free loops per bank for every length we counted. For lengths 97 to 145 that is 1.1 million.
+3. **A small model on the PC** picks the loops whose harmonics fit the sound you want, step by step. The ROM is the vocabulary, the sound is a short row of picks.
+4. **The firmware** only points a new voice at its loop. Roland's own code does pitch, envelope, filter and effects, as for any wave.
+
+## What was checked
+
+| Check | Where | Result |
+|---|---|---|
+| 28 voices, 28 different free loops (37 to 1024 long), 2 s, nobody touches the chip after key-on | chip model | no drift, 0 chip writes |
+| 28 voices each walk through a row of loops, a new loop every 18 ms, the CPU side only looks once a millisecond | chip model | 4640 changes in 3 s, no voice left its path, no level moved. Also clean at 5 ms |
+| 28 keys hit at the same instant on the whole M-DC1, loop 128 long | emulator | 28 voices in the loop, none wandered |
+| 21 high keys, loop 37 long (pitch well above 1) | emulator | 21 of 21 clean |
+| 24 keys 12 ms apart next to a busy 9-channel pattern of Roland's own notes | emulator | 25 notes of ours, up to 20 at once, none wandered |
+
+Cost in the firmware: about 20 instructions once per note (`loops=` in `tools/build_keys.py`), nothing afterwards.
+
+## How close the sound gets
+
+PC only, four made-up instruments at 220 Hz (filter sweep, vowels, pluck, organ), 48 harmonics. The number is signal over error of the harmonics. `tools/sam_wavetable.py` prints it.
+
+| Loops per key | Keys at once | One loop length (22357 loops) | Lengths 97 to 145 (1.1 million loops) |
+|---|---|---|---|
+| 1 | 28 | 6 to 8 dB | 8 to 11 dB |
+| 4 | 7 | 10 to 13 dB | 15 to 18 dB |
+| 4, each step with its own level | 7 | 11 to 14 dB | 16 to 21 dB |
+
+So today it is the same family of sound, not the sample. The jump list is 28 to 38 dB, on about 4 voices.
+
+## Not done yet
+
+- Nothing of this on a real M-DC1.
+- Tuning: a loop of length L sounds at (sample rate / L) Hz at pitch 1, and the patch has to be tuned to that.
+- Pitch bend and vibrato on a free loop. Keys above the marker wave's key zone.
+- Walking through a row of loops from the firmware (so far only in the chip model, driven by a script).
+- Real recordings as targets. An exact attack from the jump list in front of the loops.
+- More from the chip model, not tried on hardware: the chip can fade a voice by itself and restart a silent voice with one write. That would let two voices take turns and crossfade from loop to loop.
+
+## Try it
+
+You need your own copy of the wave ROMs (`tools/dump_waves.py`).
+
+```
+python tools/sam_wavetable.py 128 128
+python tools/sam_wavetable.py 97 145 out.wav
+```
+
+The chip model used for the checks is somebody else's work under a non-commercial licence, so the chip-level tests are not in this repo.
+
+**Who did what:** JSW asked for full polyphony, called it "a really fast wave sequencer and a translation layer" before it existed, and named it. Claude (Anthropic's AI) found the free loops, wrote the search and the firmware hook and ran the checks.

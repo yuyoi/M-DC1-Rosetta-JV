@@ -26,7 +26,7 @@ class A(h8asm.Asm):
     def lvl6(s): s.raw(0x0C, 0x06, 0x00, 0x88)                    # let our timer through, nobody else
     def lock(s): s.raw(0x0C, 0x07, 0x00, 0x48); s.sb(0x3E, 5, 4)    # block again and point the chip at our voice again
     def frc(s, r): s.raw(0x0D, 0xB2, 0x80 + r)
-def engine(sounds, V=V):
+def engine(sounds, V=V, loops=()):
     """sounds: [(marker bank, marker start, samples per piece, voices at most, [(bank, page, addr) for normal, half, quarter speed copy])]"""
     a = A(PAGE, ORG); L = a.label; END = REC + SZ * V; SYN = SZ * V; assert END < SHF and SYN + 1 < 128      # SYN (right after the records): somebody has looked at the chip in this round
     def each(again): a.add_w_imm(6, SZ); a.cmp_w_imm(6, END); a.bne(again)
@@ -60,6 +60,10 @@ def engine(sounds, V=V):
     # ---- a voice starts: R0 = Roland's record, R4 = voice, R5 = 0, EP = the chip, everything masked
     L('start'); a.raw(0x12, 0x4C); a.clr_w(1); a.mov_b_r_r(1, 4); a.mov_b_idx_r(2, SHF, 1); a.beq('f2'); a.raw(0xF1, SHF >> 8, SHF & 255, 0x13); a.cmp_b_imm(2, 0xFF); a.beq('f2'); a.clr_w(3); a.mov_b_r_r(3, 2); a.raw(0xF3, REC >> 8, 1, 0x74); a.bne('f2'); a.raw(0xF3, REC >> 8, 0, 0x13); L('f2')
     a.w(1, 0x26, 0); a.b(3, 0x2C, 0)
+    for j, (mb, ms, bank, st, n) in enumerate(loops):        # SAM WAVETABLE, a free loop: a zero-sum stretch, the chip circles in it by itself. Roland does everything else, we never come back
+        a.cmp_w_imm(1, ms & 0xFFFF); a.bne('q%d' % j); a.cmp_b_imm(3, mb << 4 | ms >> 16); a.bne('q%d' % j); e = st + n - 1
+        a.mov_b_imm(2, bank); a.sb(0x1E, 5, 2); a.sb(0x1F, 5, 4); a.mov_b_imm(2, st >> 16); a.mov_w_imm(3, st & 0xFFFF); a.sb(5, 5, 2); a.sw(6, 5, 3); a.sb(9, 5, 2); a.sw(0xA, 5, 3)
+        a.mov_b_imm(2, e >> 16); a.mov_w_imm(3, e & 0xFFFF); a.sb(0xD, 5, 2); a.sw(0xE, 5, 3); a.raw(0x02, 0x4C); a.pjmp(0, 0x27E6); L('q%d' % j)
     for i, (mb, ms, n, mx, lv) in enumerate(sounds):
         a.cmp_w_imm(1, ms & 0xFFFF); a.bne('n%d' % i); a.cmp_b_imm(3, mb << 4 | ms >> 16); a.bne('n%d' % i); a.w(1, 0x1C, 0)
         for k, (bank, pg, at) in enumerate(lv):
@@ -151,9 +155,9 @@ def chipfree(rom, at):
         pc += n
     return False
 LONG = (0x940, 0x7DD, 0x5FB, 0x54C, 0x4A1, 0x488, 0x3D4, 0x460)      # read by hand and watched in the emulator: panel scan, MIDI in, the task switcher. None touches the chip
-def build(sounds, lists, masks=True, verbose=True):
-    """sounds: see engine(), lists {page<<16|addr: bytes}"""
-    img = bytearray(open('build/mdc1_backend_be.bin', 'rb').read()); org = bytes(open('dumps/mdc1_ic10_be.bin', 'rb').read()); a = engine(sounds); code = a.assemble()
+def build(sounds, lists, masks=True, verbose=True, loops=()):
+    """sounds: see engine(), lists {page<<16|addr: bytes}, loops [(marker bank, marker start, bank, loop start, length)] = SAM Wavetable free loops (docs/SAM_WAVETABLE.md)"""
+    img = bytearray(open('build/mdc1_backend_be.bin', 'rb').read()); org = bytes(open('dumps/mdc1_ic10_be.bin', 'rb').read()); a = engine(sounds, loops=loops); code = a.assemble()
     def put(at, b, old=None):
         if old is not None: assert bytes(img[at:at + len(old)]) == old, '%05X %s' % (at, bytes(img[at:at + len(old)]).hex())
         else: assert all(x == 0xFF for x in img[at:at + len(b)]), 'not free %05X' % at
