@@ -64,14 +64,33 @@ The same seagull, on the real M-DC1, no ROM burn: 422 bytes of code and a table 
 
 One thing the real chip does that the chip model does not: right after a new loop address is written, the address read-back can still show that written value. The first version believed it, moved the end too early, and the voice ran off (2 plays out of 5 stopped early). The fix: wait about 100 microseconds after the write, 50 between asking and reading, and believe it only when two looks in a row agree.
 
+## The chip says when it jumped
+
+Walking a row of loops needs one thing from the CPU at the right moment: once the voice has jumped into its new loop, the new end has to be written before the lap is over. The first players kept asking the chip where the voice was, which costs CPU for every voice that waits.
+
+The sound chip has a signal for exactly this, the one Roland uses for one-shot samples: it pulls a wire low when a voice reaches its loop address, and a register then names the voice. Checked on the real M-DC1 with a silent test from RAM (no burn, one voice at level zero, interrupts off, the code watches the wire):
+
+- The signal comes when the voice lands in the new loop, 1 to 2 bytes in, and the register names the right voice.
+- It comes once per jump, not once per lap. Reading the voice number lets the wire go.
+- It works for a new loop that lies **above** the old one. For a loop below, the chip signals at once, long before the jump, so those steps keep the old way.
+- One thing the real chip does that the chip model does not: the write that arms the signal again is sometimes lost when it comes straight after the loop-address write (about 4 steps in 10 at some step spacings). With a short wait in between (about 20 microseconds): **136 of 136** steps up gave the signal, with 2 to 60 ms between steps.
+
+Not shown yet: the real interrupt (the test only watched the wire), several voices signalling at once, sound while it happens.
+
+## As the wave of a normal patch (emulator)
+
+The goal is a SAM wave that you pick like any other wave in a patch, with Roland's filter, envelopes, LFO and effects on top. A first ROM build does this in the emulator with the chip model: a marker wave in a tone starts the seagull table on that voice, the key's pitch and the patch's level carry over, and normal notes play next to it. 8 keys at once: no voice left its loops.
+
+CPU cost in the emulator (a flat 7 cycles per instruction, the real CPU is faster): about 2.3 % per voice with a 1 ms tick, about 1.4 % with a 2 ms tick and longer loops. That is the build that still asks the chip where the voice is. The signal above should take most of that away. Not measured yet.
+
 ## Not done yet
 
-- Nothing of this on a real M-DC1.
-- Tuning: a loop of length L sounds at (sample rate / L) Hz at pitch 1, and the patch has to be tuned to that.
-- Pitch bend and vibrato on a free loop. Keys above the marker wave's key zone.
-- Walking through a row of loops from the firmware (so far only in the chip model, driven by a script).
-- Real recordings as targets. An exact attack from the jump list in front of the loops.
-- More from the chip model, not tried on hardware: the chip can fade a voice by itself and restart a silent voice with one write. That would let two voices take turns and crossfade from loop to loop.
+- The ROM build on a real M-DC1 (so far: emulator). It needs a burn.
+- A ROM build that uses the chip's signal for steps up, and a translator that prefers steps up.
+- Notes after a real power-on with the new ROM, shown in the emulator.
+- Keys far above the recorded pitch (laps get too short), held notes (looping tables), more than one SAM wave.
+- More voices per key do not add up on the chip (their phases walk apart): about 8 dB match is the wall for the seagull with one voice per key.
+- Real recordings as targets beyond the seagull. An exact attack from the jump list in front of the loops.
 
 ## Try it
 
