@@ -1,14 +1,19 @@
 # Rosetta JV: the Roland M-DC1 mod (custom firmware + colour screen + patch library)
 
+> **23 December 2026 · JSW (JunkSmith Wizard / [yuyoi](https://github.com/yuyoi))**
+>
+> Today I made a real M-DC1 play a new chord using four-byte fragments of its original wave ROMs. The voice made 18,000 jumps in about 2.25 seconds. The wave ROMs stayed untouched.
+>
+> [How the jump list works, hardware measurements and credits](docs/JUMP_LIST.md)
+
 ![Rosetta JV-C on a real Roland M-DC1](docs/unit.jpg)
 
-*A real M-DC1 with our ROM in the socket and the ESP32-S3 screen in the window, 23 December 2026. The status text below is older than this photo.*
+*A real M-DC1 with our ROM in the socket and the ESP32-S3 screen in the window, 23 December 2026.*
 
 **Roland M-DC1 / MDC1 Dance module** mod. New code in the firmware chip and an ESP32-S3 inside the case, so the module gets a
 colour screen, a patch library and sound editing on its own buttons.
 
-> **Work in progress. Nothing here has run on a real M-DC1 yet.** The new ROM is not burned and the ESP is not flashed.
-> Everything below is tested in an emulator only. Keep your original chip.
+> **Work in progress.** The jump-list demonstration used one voice with normal firmware playback paused. The installation notes below describe an earlier build. Keep your original chip.
 
 ![Every screen](docs/screens.png)
 
