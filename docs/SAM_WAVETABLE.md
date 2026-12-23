@@ -1,6 +1,6 @@
-# Rosetta SAM Wavetable technique
+# Rosetta SAM Artificial Synthesis
 
-**SAM = Small Audio Model.** Named by JSW (JunkSmith Wizard / [yuyoi](https://github.com/yuyoi)) on 23 December 2026.
+**SAM = Small Audio Model.** Named by JSW (JunkSmith Wizard / [yuyoi](https://github.com/yuyoi)) on 23 December 2026. First called the SAM Wavetable technique, because the chip ends up playing a wavetable that a small model picked.
 
 **Status: experiment passed in the emulator.** That means a CPU emulator of the M-DC1 running our ROM, wired to a software model of the sound chip. It has not run on a real unit yet.
 
@@ -8,7 +8,7 @@
 
 The [jump list](JUMP_LIST.md) plays any sound from Roland's own ROM bytes, but the CPU has to feed every jump. That is about 4 voices.
 
-SAM Wavetable gives up the exact copy and gets all the voices back:
+SAM Artificial Synthesis gives up the exact copy and gets all the voices back:
 
 1. **A free loop.** A stretch of wave ROM whose steps add up to zero. A voice that loops over it ends every lap exactly where it began, so the chip circles in it by itself. No CPU.
 2. **A book of them.** One 10 MB set of wave ROMs holds about 2000 to 3000 free loops per bank for every length we counted. For lengths 97 to 145 that is 1.1 million.
