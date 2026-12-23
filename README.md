@@ -1,5 +1,9 @@
 # Rosetta JV: the Roland M-DC1 mod (custom firmware + colour screen + patch library)
 
+![Rosetta JV-C on a real Roland M-DC1](docs/unit.jpg)
+
+*A real M-DC1 with our ROM in the socket and the ESP32-S3 screen in the window, 23 December 2026. The status text below is older than this photo.*
+
 **Roland M-DC1 / MDC1 Dance module** mod. New code in the firmware chip and an ESP32-S3 inside the case, so the module gets a
 colour screen, a patch library and sound editing on its own buttons.
 
