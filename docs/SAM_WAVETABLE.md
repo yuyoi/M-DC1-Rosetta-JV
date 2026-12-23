@@ -39,6 +39,25 @@ PC only, four made-up instruments at 220 Hz (filter sweep, vowels, pluck, organ)
 
 So today it is the same family of sound, not the sample. The jump list is 28 to 38 dB, on about 4 voices.
 
+## First real sound: a seagull
+
+A public domain herring gull call (Wikimedia Commons, 3.7 s) was turned into a row of free loops and played by one voice of the chip model. A script stood in for the CPU and only acted once a millisecond.
+
+| | |
+|---|---|
+| Loop changes | 302 in 3.7 s, a new loop about every 9 ms |
+| Voice left its path, or its level moved | never |
+| Chip bytes written | about 1150 a second per voice |
+| Match against the recording, in heard bands | 8.4 dB |
+
+It is clearly rough, but it is that gull's cry: the pitch and the loudness follow the recording, the tone colour comes from Roland's ROM.
+
+Three rules this turned up:
+
+- **A voice stays in one bank.** The bank is part of the address and cannot change at a jump. That costs about 2 dB.
+- **Two loops in a row must not overlap** (except: same end, or same start), or the CPU cannot tell from the address when the voice has jumped.
+- **Extra voices per key do not add up on the chip yet.** The table above adds the loops in phase. On the chip model the phases walk apart, and 2 or 4 voices matched no better than 1 (8.3 and 8.1 dB). The 4-loop rows of that table are PC arithmetic only, until the voices are kept in step.
+
 ## Not done yet
 
 - Nothing of this on a real M-DC1.
