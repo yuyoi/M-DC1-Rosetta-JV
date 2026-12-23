@@ -1,4 +1,4 @@
-"""Rosetta SAM Artificial Synthesis (SAM = Small Audio Model): rebuild a sound from FREE LOOPS.
+"""Rosetta SAM Artificial Wave Synthesis (SAM = Small Audio Model): rebuild a sound from FREE LOOPS.
 A free loop is a stretch of Roland's wave ROM whose steps add up to zero: the sound chip circles in it by itself, no CPU needed.
 This finds them in your own wave ROM copy (dumps/waves.bin, see dump_waves.py) and picks, step by step, the loops whose harmonics fit a target best.
 PC only. The targets here are four made-up test instruments at 220 Hz. See docs/SAM_WAVETABLE.md.
