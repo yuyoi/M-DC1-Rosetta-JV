@@ -38,6 +38,7 @@ class SCI:
         self.rxq = deque()
         self.rx_at = 0
         self.txlog = []           # (step, byte)
+        self.txbrr = []           # the speed setting each of those went out at
 
     def write(self, reg, v):
         e = self.emu
@@ -46,12 +47,12 @@ class SCI:
         elif reg == 2: self.scr = v
         elif reg == 3:
             self.tdr = v
-            self.txlog.append((e.steps, v))
+            self.txlog.append((e.steps, v)); self.txbrr.append(self.brr)
         elif reg == 4:
             # flags 7..3 can only be cleared by writing 0 (lenient: no prior-read requirement)
             if not (v & 0x80) and (self.ssr & 0x80):
                 self.ssr &= ~0x84               # TDRE and TEND drop: a transmission starts
-                self.tx_until = e.cycles + SCI_BYTE_CYC
+                self.tx_until = e.cycles + (320 * (self.brr + 1) if self.brr < 9 else SCI_BYTE_CYC)      # faster than MIDI: the real time at 10 MHz
             self.ssr &= (v | 0x87)
         e.irq_dirty = True
 
@@ -66,7 +67,7 @@ class SCI:
         if self.rxq and (self.scr & 0x10) and not (self.ssr & 0x40) and now >= self.rx_at:
             self.rdr = self.rxq.popleft()
             self.ssr |= 0x40
-            self.rx_at = now + SCI_BYTE_CYC
+            self.rx_at = now + (320 * (self.brr + 1) if self.brr < 9 else SCI_BYTE_CYC)
             self.emu.irq_dirty = True
 
     def sources(self):

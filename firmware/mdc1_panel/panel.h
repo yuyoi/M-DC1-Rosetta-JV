@@ -10,7 +10,7 @@
 
 namespace panel {
 constexpr uint16_t BASE = 0xF800, HOLD = BASE + 0x10, LEDON = BASE + 0x11, INJ = BASE + 0x12, LEDBUF = BASE + 0xC0, DIGITS = 0x248A;
-constexpr uint8_t HOLD_TICKS = 24, WAVE_BLOCK = 56;              // 24 ticks = about 5 s without us, refreshed every 1.5 s
+constexpr uint8_t HOLD_TICKS = 24, WAVE_BLOCK = 56, FAST_BLOCK = 128;              // 24 ticks = about 5 s without us, refreshed every 1.5 s
 constexpr uint8_t KEYS[] = {0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12}; constexpr int NKEYS = sizeof KEYS;   // which is which on the front: learn it on the web page
 // What a button does. Order = the numbers saved in flash: only add at the end.
 enum Act : uint8_t { NOTHING, PATCH_DN, PATCH_UP, PATCH_DN10, PATCH_UP10, PREVIEW, PANIC, REVERB, CHORUS, ROLAND, LIB_DN, LIB_UP, BANK_DN, BANK_UP, NAV_NEXT, NAV_PREV, NAV_OK, NAV_BACK, NAV_PART, NACT };
@@ -90,6 +90,33 @@ static bool wave(uint32_t addr, uint8_t blocks, uint8_t* out) {
   bool good = wGot == wWant; wOut = nullptr;
   if (!good) { m[9] = 0; raw(m, sizeof m); }                      // stop what is left
   return good;
+}
+// The same, ten times faster (ROM version 2 and up): blocks x 128 bytes, raw, at 312500 / (slow + 1) baud. The M-DC1 does nothing else meanwhile
+// (4.3 ms a block) and goes back to MIDI speed by itself, so we always listen until it has gone quiet before we do the same.
+static uint32_t fastBad = 0, fastOk = 0;
+static bool fast(uint32_t addr, uint8_t blocks, uint8_t slow, uint8_t* out) {
+  if (version < 2 || !blocks || blocks > 127 || slow > 15) return false;
+  uint8_t m[] = {0xF0, 0x7D, 0x08, (uint8_t)(addr >> 20 & 15), (uint8_t)(addr >> 16 & 15), (uint8_t)(addr >> 12 & 15), (uint8_t)(addr >> 8 & 15), (uint8_t)(addr >> 4 & 15), (uint8_t)(addr & 15), blocks, slow, 0xF7};
+  midiio::poll(); raw(m, sizeof m); midiio::M.updateBaudRate(312500 / (slow + 1));
+  static uint8_t b[3 + FAST_BLOCK + 4]; uint32_t k = 0, got = 0, last = millis(); bool begun = false, bad = false;
+  while (millis() - last < (begun ? 40u : 600u) && millis() - midiio::lastTx < 12000) {      // 600: it may first have to finish a message of its own
+    if (!midiio::M.available()) { delay(1); continue; }
+    while (midiio::M.available()) {
+      uint8_t c = midiio::M.read(); last = millis(); midiio::nIn++;
+      if (bad || got == blocks) continue;                         // just let the rest go by
+      if (k == 0 && c != 0xA5) { if (begun) bad = true; continue; }      // before the first block there can be a leftover at the old speed
+      if (k == 1 && c != 0x5A) { k = c == 0xA5; if (begun) bad = true; continue; }
+      b[k++] = c;
+      if (k < sizeof b) continue;
+      uint16_t s1 = 0, s2 = 0; for (int i = 0; i < FAST_BLOCK; i++) { s1 += b[3 + i]; s2 += s1; }
+      const uint8_t* t = b + 3 + FAST_BLOCK; k = 0; begun = true;
+      if (b[2] != got || s1 != (t[0] << 8 | t[1]) || s2 != (t[2] << 8 | t[3])) { bad = true; continue; }
+      memcpy(out + got++ * FAST_BLOCK, b + 3, FAST_BLOCK);
+    }
+  }
+  midiio::M.updateBaudRate(31250); while (midiio::M.available()) midiio::M.read();
+  midiio::insx = false; midiio::run = 0; midiio::lastTx = lastSeen = millis(); lastHold = 0;
+  bool good = got == blocks && !bad; (good ? fastOk : fastBad)++; return good;
 }
 static void leds(const uint8_t v[5]) { for (int i = 0; i < 5; i++) poke(LEDBUF + 2 * i + 1, v[i]); poke(LEDON, 1); }
 

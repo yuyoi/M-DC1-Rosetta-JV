@@ -7,9 +7,10 @@
 #include "panel.h"
 #include "edit.h"
 #include "theme.h"
+#include "cover.h"
 
 namespace ui {
-enum View { PATCHES, MENU, BANKS, LEARN, PAGES, PARAMS, NAMING };
+enum View { PATCHES, MENU, BANKS, LEARN, PAGES, PARAMS, NAMING, COVER };
 enum Item { M_EDIT, M_FX, M_BANK, M_PART, M_SAVE, M_OVER, M_UNDO, M_PANIC, M_LOOK, M_LEARN, M_WIFI, NITEMS };
 static const char* const ITEM[NITEMS] = {"EDIT SOUND", "EFFECTS", "BANK", "PART", "SAVE AS NEW", "SAVE OVER", "UNDO EDITS", "ALL NOTES OFF", "COLOURS", "TEACH THE BUTTONS", "PHONE"};
 constexpr int NROLES = 6; static const uint8_t ROLE[NROLES] = {panel::NAV_NEXT, panel::NAV_PREV, panel::NAV_OK, panel::NAV_BACK, panel::NAV_PART, panel::PREVIEW};
@@ -19,7 +20,7 @@ constexpr uint32_t REST_MS = 180, REPEAT_AFTER = 400, REPEAT_MS = 90, IDLE_MS = 
 
 static Screen tft; static LGFX_Sprite pic; static bool ready = false, dirty = true; static uint32_t frames = 0;
 static String (*address)() = nullptr;                             // what to type on the phone
-static View view = PATCHES; static int at = 0, item = 0, bankAt = 0, page = 0, row = 0; static bool editing = false, sure = false;       // editing = the arrows change the value; sure = OK once more overwrites
+static View view = COVER; static int at = 0, item = 0, bankAt = 0, page = 0, row = 0; static bool editing = false, sure = false;       // editing = the arrows change the value; sure = OK once more overwrites
 static String bank, seenBank; static int seenSlot = -2; static uint32_t seenRev = 0;   // the bank on the screen, and what the library said last time we looked
 static uint32_t loadAt = 0, lastKey = 0, repeatAt = 0, toastAt = 0, leaveAt = 0; static int repeatDir = 0, repeats = 0; static String toast; static bool toastBad = false;
 static int learnN = 0; static uint8_t learnK[NROLES]; static bool learnOffered = false, learnAuto = false, wasAlive = false;
@@ -105,12 +106,13 @@ static void drawName() {
 }
 static void draw() {
   dirty = false; if (!ready) return; frames++; const auto& t = theme::t(); pic.fillScreen(rgb(t.bg));
+  if (view == COVER) { pic.drawPng(COVER_PNG, sizeof COVER_PNG, 0, 0); tft.show(pic); return; }      // the start picture stays until a button is pressed or a sound is loaded
   String title, right = "PART " + String(lib::part + 1); bool alive = panel::alive(); auto of = [](int i, int n) { return String(i + 1) + " / " + String(n); };
   switch (view) {
-    case PATCHES: { int n = patches(); title = bank.length() ? bank : String("ROSETTA JV");
+    case PATCHES: { int n = patches(); title = bank.length() ? bank : String("ROSETTA JV-C");
       if (n) { at = constrain(at, 0, n - 1); drawPatches(n); if (edit::changed()) right = "EDITED     " + right; }
       else if (!lib::disk) big("The library disk doesn't work", "No disk", lib::why);
-      else big(bank.length() ? "This bank is empty" : "No patches yet", "Send some", address ? "On your phone: " + address() : String());
+      else big(bank.length() ? "This bank is empty" : "No sounds here yet", "Add some", address ? "On your phone: " + address() : String());
       break; }
     case MENU: title = "MENU"; right = of(item, NITEMS); drawList(NITEMS, item, menuRow); break;
     case BANKS: title = "BANKS"; if (list.empty()) big("No patches yet", "No banks", ""); else { right = of(bankAt, list.size()); drawList(list.size(), bankAt, bankRow); } break;
@@ -181,6 +183,9 @@ static void nav(uint8_t a, bool down) {
   else if (view == PARAMS) { edit::tone = (edit::tone + 1) % 5; dirty = true; } else nextPart();                                                  // while editing a tone, PART goes through the tones
 }
 static bool key(uint8_t k, bool down) {                           // every button comes by here first; true = it was for us
+  static uint16_t woke = 0;                                       // the press that takes the start picture away does nothing else
+  if (view == COVER && down) { woke |= 1 << k; show(PATCHES); return true; }
+  if (!down && woke >> k & 1) { woke &= ~(1 << k); return true; }
   if (view != LEARN) return false;
   if (!down) return true;
   lastKey = millis(); for (int i = 0; i < learnN; i++) if (learnK[i] == k) { say(String("That one is ") + ASK[i] + " already", true); return true; }
@@ -201,6 +206,7 @@ static void poll() {
   if (loadAt && !repeatDir && now - loadAt >= REST_MS && !dirty) { loadAt = 0; check(lib::load(bank, at)); seenBank = lib::bank; seenSlot = lib::slot; }      // the list runs ahead, the sound follows when it stops
   if (!loadAt && (lib::slot != seenSlot || lib::bank != seenBank || lib::rev != seenRev)) {                                                   // the phone or another button did something
     if ((lib::slot != seenSlot || lib::bank != seenBank) && lib::bank.length()) { bank = lib::bank; at = max(0, lib::slot); }
+    if (view == COVER && seenSlot != -2 && lib::slot >= 0) show(PATCHES);
     seenSlot = lib::slot; seenBank = lib::bank; seenRev = lib::rev; dirty = true; list = lib::banks(); bankAt = wrap(min(bankAt, (int)list.size() - 1), list.size());
     if (bank.length() && !lib::have(bank)) bank = ""; if (!bank.length() && !list.empty()) { bank = list[0].name; at = 0; }
   }
@@ -210,7 +216,8 @@ static void poll() {
   bool any = false; for (uint8_t a : panel::act) any |= a != panel::NOTHING;
   if (alive && panel::on && !learnOffered && view == PATCHES) { if (any) learnOffered = true; else { toLearn(); learnAuto = true; } }
   if (view == LEARN && ((learnAuto && any) || !panel::on)) show(PATCHES);       // set on the phone meanwhile, or the buttons were given back
-  if ((view == MENU || view == BANKS || view == LEARN) && !panel::held && now - lastKey > (view == LEARN ? LEARN_MS : IDLE_MS)) show(PATCHES);      // the editor stays open
+  if ((view == MENU || view == BANKS || view == LEARN) && !panel::held && now - lastKey > (view == LEARN ? LEARN_MS : IDLE_MS)) show(PATCHES);
+  if (view == PATCHES && !panel::held && now - lastKey > IDLE_MS && lib::disk && !patches()) show(COVER);      // nothing to list: the start picture      // the editor stays open
   if (toastAt && now - toastAt > TOAST_MS) { toastAt = 0; dirty = true; }
   if (dirty) draw();
 }

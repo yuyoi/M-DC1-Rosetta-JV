@@ -71,7 +71,7 @@ def half(which, dll):
     else:
         ps = [patch('Pat %d' % i) for i in range(64)]; up('Factory A', bank(ps)); up('Big', bank([patch('Big %d' % i) for i in range(128)])); up('hurt', bank(ps[:3])); up('Mine2', bank([patch('Bye')]))
         # the buttons: ESP and our ROM together
-        e.run(4500); pj = json.loads(e.req('/panel')[1]); check('ESP finds our ROM and takes the panel', pj['alive'] and pj['rom'] == 1 and pj['on'], str(pj)[:60])
+        e.run(4500); pj = json.loads(e.req('/panel')[1]); check('ESP finds our ROM and takes the panel', pj['alive'] and pj['rom'] == 2 and pj['on'], str(pj)[:60])
         a = pj['acts']; [e.req('/panel', k=k, act=a.index(x)) for k, x in ((2, 'library patch +'), (9, 'library patch -'), (10, 'library bank +'))]
         def press(k):
             key = (k >> 3, k & 7); rig.e.keys.add(key); e.run(120); rig.e.keys.discard(key); e.run(700)
@@ -80,7 +80,7 @@ def half(which, dll):
         check('real button -> next patch lands in the unit', s1['slot'] == 63 and u1 == fitted(ps[63])); check('goes round at the end, and back', s2['slot'] == 0 and s3['slot'] == 63, str((s2['slot'], s3['slot']))); d1 = rig.disp(); check('the Roland side ignored all of it', d1 == d0, d0.hex(' ') + ' | ' + d1.hex(' '))
         press(10); check('bank button', st()['bank'] == 'hurt' and st()['slot'] == 0, st()['bank'])
         e.run(9000); check('still ours after 9 s (refresh works)', rig.e.ram[T.HOLD] > 0)
-        c, o = e.req('/peek', a='F80D', n=2); check('peek through the ESP', o == b'a501', o); a0 = 0x12FFD0; c, o = e.req('/wave', a='%X' % a0, n=20); check('wave ROM blocks through the ESP', o == bytes(T.wave(a0 + i) for i in range(1120)), '%d bytes' % len(o))
+        c, o = e.req('/peek', a='F80D', n=2); check('peek through the ESP', o == b'a502', o); a0 = 0x12FFD0; c, o = e.req('/wave', a='%X' % a0, n=20); check('wave ROM blocks through the ESP', o == bytes(T.wave(a0 + i) for i in range(1120)), '%d bytes' % len(o))
 
         # power cuts and disk trouble
         e.run(6000); e2 = S.Esp(dll, rig, D); e = e2; check('remembers its place after a restart', st()['bank'] == 'hurt' and st()['slot'] == 0)

@@ -1,4 +1,4 @@
-"""Backend v1 for the M-DC1 firmware: the ESP32 owns the front panel, reads/writes RAM and reads the wave ROMs, all over the MIDI UART.
+"""Backend v2 for the M-DC1 firmware: the ESP32 owns the front panel, reads/writes RAM and reads the wave ROMs, all over the MIDI UART.
 
   python -I tools/build_backend.py            -> build/mdc1_backend_be.bin (H8 order), build/mdc1_backend_t48.bin (for the T48)
 
@@ -8,6 +8,10 @@ SysEx, manufacturer ID 7D (non-commercial), all data bytes 00-7F. aaaa = 0x88:aa
   KEY    F0 7D 05 kk F7                        sent by us:    kk = button 0-5 / 8-13, +40h when pressed. Only while the panel is taken over
   WAVE   F0 7D 07 a5 a4 a3 a2 a1 a0 nn F7      nn blocks of 56 wave ROM bytes from a 24-bit address, nn = 0 stops
          reply per block: F0 7D 07 seq {msbs d0..d6}*8 sum F7   (msbs bit i = top bit of d_i, sum = the 64 packed bytes & 7F)
+  FAST   F0 7D 08 a5 a4 a3 a2 a1 a0 nn bb F7   (v2) nn blocks of 128 wave ROM bytes, sent as raw 8-bit bytes at 312500 / (bb + 1) baud, bb = 0-F
+         block: A5 5A seq {128 bytes} s1 s1 s2 s2   s1 = 16-bit sum of the bytes, s2 = 16-bit sum of the running s1, high byte first.
+         The UART goes back to 31250 by itself after nn blocks. Meanwhile (about 4.3 ms per block at bb = 0) every interrupt waits, the panel LEDs are
+         dark, and whatever hangs on MIDI IN / OUT hears noise or is not heard. The ESP must be silent until the last block is in, plus 4 ms.
 Panel takeover = POKE these (see the MAP below):
   HOLD   non-zero = the ESP has the buttons. Counts down about once per 0.24 s, so the ESP must refresh it: if the ESP dies the stock panel returns.
   INJ0/1 while taken over, the buttons the Roland code sees (bit n = button n / 8+n): lets the ESP press the original buttons
@@ -34,9 +38,10 @@ KRAW, KCNT, KSTB = BASE + 0x16, BASE + 0x18, BASE + 0x1A         # 2 bytes each,
 STKB, KHEAD, KTAIL = BASE + 0x1C, BASE + 0x1D, BASE + 0x1E       # STKB: the stock firmware is inside a SysEx (counts down as a safety)
 SAVE0 = BASE + 0x20
 WHI, WLO, WCNT, WFILL, WSEQ, WPTR = BASE + 0x24, BASE + 0x26, BASE + 0x28, BASE + 0x29, BASE + 0x2A, BASE + 0x2C
+FCNT, FBRR, FBLOCK, STOCK_BRR = BASE + 0x2E, BASE + 0x2F, 128, 9
 KRING = BASE + 0x30                                              # 8 button events
 TXBUF, LEDBUF = BASE + 0x40, BASE + 0xC0                         # 80h bytes, 8 words
-VERSION, MAXN, IDLE, DEB = 1, 0x30, 0xF9, 4                      # IDLE = "nothing pending" mark in the stock byte slot 0x88:233A
+VERSION, MAXN, IDLE, DEB = 2, 0x30, 0xF9, 4                      # IDLE = "nothing pending" mark in the stock byte slot 0x88:233A
 
 
 def build():
@@ -70,7 +75,7 @@ def build():
     a.cmp_b_imm(0, 0x7D); a.beq('rx_adv')
     a.clr_b_abs(ST); a.bra('rx_done')
     L('rx_n1')
-    a.cmp_b_imm(1, 0x0A); a.bcc('rx_done')                   # more than 8 bytes after 7D: ignore the rest
+    a.cmp_b_imm(1, 0x0B); a.bcc('rx_done')                   # more than 9 bytes after 7D: ignore the rest
     a.mov_b_r_idx(BASE, 1, 0)                                # @(BASE+ST) = byte
     L('rx_adv')
     a.inc_b_abs(ST)
@@ -89,9 +94,15 @@ def build():
     a.cmp_b_imm(1, 9); a.bne('rx_done')
     a.bra16('poke')
     L('rx_e7')
-    a.cmp_b_imm(2, 7); a.bne('rx_done')
-    a.cmp_b_imm(1, 0x0A); a.bne('rx_done')
+    a.cmp_b_imm(2, 7); a.bne('rx_e8')
+    a.cmp_b_imm(1, 0x0A); a.bne('rx_no')
     a.bra16('wave')
+    L('rx_e8')
+    a.cmp_b_imm(2, 8); a.bne('rx_no')
+    a.cmp_b_imm(1, 0x0B); a.bne('rx_no')
+    a.bra16('wave')
+    L('rx_no')
+    a.bra16('rx_done')
 
     def addr_to_r2(first=0):                                 # R2 = (a3<<12)|(a2<<8)|(a1<<4)|a0 ; clobbers R3
         a.clr_w(2)
@@ -111,10 +122,10 @@ def build():
     a.mov_w_abs_r(0, SAVE0)
     a.bra16('rx_done')
 
-    # ------------------------------------------------------------ WAVE: remember what to read, the pump does the work
+    # ------------------------------------------------------------ WAVE and FAST: remember what to read, the pump does the work
     L('wave')
     a.mov_w_r_abs(SAVE0, 0)
-    a.clr_b_abs(WCNT)
+    a.clr_b_abs(WCNT); a.clr_b_abs(FCNT)
     a.mov_b_abs_r(1, ARG); a.and_b_imm(1, 0x0F)
     for _ in range(4): a.shll_b(1)
     a.mov_b_abs_r(2, ARG + 1); a.and_b_imm(2, 0x0F); a.or_b_r_r(1, 2)
@@ -122,7 +133,13 @@ def build():
     addr_to_r2(2)
     a.mov_w_r_abs(WLO, 2)
     a.clr_b_abs(WSEQ)
-    a.mov_b_abs_r(1, ARG + 6); a.mov_b_r_abs(WCNT, 1)
+    a.mov_b_abs_r(1, ARG + 6)
+    a.cmp_b_imm_abs(CMD, 8); a.beq('wave_f')
+    a.mov_b_r_abs(WCNT, 1); a.bra('wave_x')
+    L('wave_f')
+    a.mov_b_abs_r(2, ARG + 7); a.and_b_imm(2, 0x0F); a.mov_b_r_abs(FBRR, 2)
+    a.mov_b_r_abs(FCNT, 1)
+    L('wave_x')
     a.mov_w_abs_r(0, SAVE0)
     a.bra16('rx_done')
 
@@ -177,6 +194,8 @@ def build():
     L('pump_free')
     a.tst_b_abs(WFILL); a.beq('pump_key'); a.bra16('pump_fill')
     L('pump_key')
+    a.tst_b_abs(FCNT); a.beq('pump_k'); a.bra16('fast')
+    L('pump_k')
     a.clr_w(1); a.mov_b_abs_r(1, KTAIL); a.mov_b_abs_r(2, KHEAD); a.cmp_b_r_r(1, 2); a.beq('pump_wave')
     a.mov_b_idx_r(2, KRING, 1); a.inc_w(1); a.and_b_imm(1, 7); a.mov_b_r_abs(KTAIL, 1)
     a.mov_w_imm(3, TXBUF)
@@ -239,6 +258,53 @@ def build():
     L('pump_out')
     a.mov_b_abs_r(0, 0x24BF)                                 # displaced original instruction
     a.pjmp(0, 0x0954)
+
+    # ------------------------------------------------------------ FAST: the whole burst in one go, interrupts are off in here (timer interrupt, BR = 0xFE)
+    def wait(name, n):                                       # n * about 11 CPU states (1.1 us each at 10 MHz), more with a slow ROM
+        a.mov_w_imm(0, n); L(name); a.dec_w(0); a.bne(name)
+    L('fast_no')
+    a.bra16('pump_out')
+    L('fast')
+    a.tst_b_abs(STKB); a.bne('fast_no')                      # the stock firmware is inside a message: next pass
+    a.btst_a8(0xCA, 7); a.bne('fast_no')                     # its byte is still waiting
+    a.btst_a8(0xCC, 6); a.bne('fast_no')                     # a received byte has not been picked up
+    a.mov_b_imm_a8(0x8A, 0)                                  # LEDs dark: the scan stands still, one column must not stay lit
+    a.ldc_ep(0xA0); a.clr_w(5)
+    wait('f_w1', 1200)                                       # the last slow byte leaves (0.32 ms), the ESP changes speed
+    a.mov_b_abs_r(0, FBRR); a.mov_b_r_a8(0xC9, 0)
+    wait('f_w2', 60)
+    a.mov_b_abs_r(4, WHI); a.mov_w_abs_r(1, WLO)             # R4:R1 = wave address
+    L('f_block')
+    a.mov_b_imm(0, 0xA5); a.jsr('f_tx'); a.mov_b_imm(0, 0x5A); a.jsr('f_tx'); a.mov_b_abs_r(0, WSEQ); a.jsr('f_tx'); a.inc_b_abs(WSEQ)
+    a.clr_w(2); a.clr_w(3); a.mov_w_imm(6, FBLOCK)
+    L('f_byte')
+    a.mov_b_r_d8(0x21, 5, 4); a.mov_w_r_d8(0x22, 5, 1)
+    a.mov_w_imm(0, 0x40)
+    L('f_poll')
+    a.tst_b_d8(0x3C, 5); a.bpl('f_rdy')
+    a.dec_w(0); a.bne('f_poll')
+    L('f_rdy')
+    a.clr_w(0); a.mov_b_d8_r(0, 0x3F, 5)
+    a.add_w_r_r(2, 0); a.add_w_r_r(3, 2)
+    a.jsr('f_tx')
+    a.inc_w(1); a.bne('f_nc'); a.add_b_imm(4, 1)
+    L('f_nc')
+    a.dec_w(6); a.bne('f_byte')
+    a.mov_w_r_abs(TXBUF, 2); a.mov_w_r_abs(TXBUF + 2, 3)
+    for i in range(4): a.mov_b_abs_r(0, TXBUF + i); a.jsr('f_tx')
+    a.dec_b_abs(FCNT); a.beq('f_end'); a.bra16('f_block')
+    L('f_end')
+    a.btst_a8(0xCC, 7); a.beq('f_end')
+    wait('f_w3', 700)                                        # the last byte leaves the shift register (0.51 ms at bb = F, there is no flag for it)
+    a.mov_b_imm_a8(0xC9, STOCK_BRR)
+    wait('f_w4', 60)
+    a.mov_b_a8_r(0, 0xCD)                                    # forget what came in at the wrong speed
+    for bit in (6, 5, 4, 3): a.bclr_a8(0xCC, bit)
+    a.bra16('pump_out')
+    L('f_tx')
+    a.btst_a8(0xCC, 7); a.beq('f_tx')
+    a.mov_b_r_a8(0xCB, 0); a.bclr_a8(0xCC, 7)
+    a.rts()
 
     # ------------------------------------------------------------ MIDI out empty (TXI): our queue first, unless the stock firmware is mid-message
     L('txi')

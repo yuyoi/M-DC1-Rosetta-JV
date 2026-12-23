@@ -78,6 +78,9 @@ class Asm:
     def inc_w(self, r): self.raw(0xA8 + r, 0x08)
     def push(self, r): self.raw(0xBF, 0x90 + r)
     def pop(self, r): self.raw(0xCF, 0x80 + r)
+    def btst_a8(self, a, bit): self.raw(0x05, a, 0xF0 + bit)                    # Z = the bit is 0
+    def mov_b_imm_a8(self, a, v): self.raw(0x05, a, 0x06, v & 0xFF)
+    def dec_w(self, r): self.raw(0xA8 + r, 0x0C)                                 # ADD.W #-1,Rd
     def bset_a8(self, a, bit): self.raw(0x05, a, 0xC0 + bit)
     def mov_w_idx_r(self, r, d, n): self.raw(0xF8 + n, d >> 8, d & 0xFF, 0x80 + r)            # r = @(d,Rn).W
     # @(d8,Rn) forms: R4/R5 go through EP

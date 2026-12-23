@@ -13,7 +13,7 @@
 **Roland M-DC1 / MDC1 Dance module** mod. New code in the firmware chip and an ESP32-S3 inside the case, so the module gets a
 colour screen, a patch library and sound editing on its own buttons.
 
-> **Work in progress.** The jump-list demonstration used one voice with normal firmware playback paused. The installation notes below describe an earlier build. Keep your original chip.
+> **Work in progress.** The jump-list demonstration used one voice with normal firmware playback paused. Playing such sounds from the keys works in the emulator only so far, see the status. Keep your original chip.
 
 ![Every screen](docs/screens.png)
 
@@ -29,14 +29,18 @@ or builds, share this repo.
 
 | What | Status |
 |---|---|
+| New sounds from Roland's own ROM bytes ([jump list](docs/JUMP_LIST.md)) | **real unit**, one voice, firmware paused |
+| Those sounds played from the keys, next to Roland's own notes (`tools/build_keys.py`) | emulator + chip model only. Not burned, not heard on a unit |
+| Our ROM in the IC10 socket, ESP32 talking to it over the MIDI lines | **real unit** |
+| Fast link, 312500 baud both ways (MIDI is 31250) | **real unit**, about 21 KB/s, no damaged block |
+| Copying the 10 MB of wave ROM over MIDI (`tools/dump_waves.py`) | **real unit** |
+| Streaming a sound from the ESP into a voice (`tools/play.py`) | **real unit** took every byte. Not listened to yet |
+| Colour screen in the front panel | **real unit** shows the start picture, the menus are tested on the PC |
+| ESP updates over Wi-Fi | **real unit** |
+| The ESP takes over the 11 buttons and LEDs, the stock panel comes back if the ESP goes quiet | emulator |
+| Patch library: import JV-80 / JV-880 `.syx` and `.mid`, export, save from the unit | emulator, only with made-up patches |
 | The M-DC1 is a JV inside: answers JV-880 SysEx (model 46h), takes whole patches, 7 parts + rhythm | emulator |
-| Patched ROM: the ESP gets the 11 buttons and LEDs over MIDI. If the ESP goes quiet, the stock panel comes back after about 5 s | emulator |
-| Patch library: banks on the ESP, import JV-80 / JV-880 `.syx` and `.mid`, export, save from the unit | emulator, only with made-up patches |
-| Colour screen: patch list, menus, sound editing with drawn filter and envelopes, 4 colour sets | simulated on the PC |
-| Phone page over Wi-Fi: library, button setup, MIDI log | simulated on the PC |
-| What the edits do to the **sound** | not known, the emulator makes no sound |
-| Wiring the ESP to the unit's MIDI | planned, not tried ([docs/FINDINGS.md](docs/FINDINGS.md), last lines). It needs ESP TX inverted, which the firmware doesn't do yet |
-| Copying the wave ROMs over MIDI (`tools/dump_waves.py`) | written, never run on a unit |
+| What the sound edits do to the sound | not listened to yet |
 
 JV patches load, but they play the M-DC1's own waves, so they won't sound like the JV.
 
@@ -53,14 +57,15 @@ JV patches load, but they play the M-DC1's own waves, so they won't sound like t
 1. Read your own IC10 (AM27C4096, DIP-40), swap the bytes of every 16-bit word and save it as `dumps/mdc1_ic10_be.bin`.
 2. `python tools/build_backend.py` writes `build/mdc1_backend_t48.bin`, ready to burn. It stops if your ROM isn't the version it knows.
 3. ESP: install LovyanGFX and arduinoWebSockets, then `firmware/mdc1_panel/build.ps1 -Port COMx`. Hold BOOT the first time.
+4. Later updates go over Wi-Fi at `/update`. `tools/home_wifi.ps1` puts the panel on your house Wi-Fi.
 
-The panel's own Wi-Fi is open. Set `WIFI_PASS` in `config.h` to lock it.
+The panel's own Wi-Fi is open: anyone in range can join it and update the ESP. Set `WIFI_PASS` in `config.h` to lock it.
 
 ## Try it without the hardware
 
 Needs your own dump, LLVM and LovyanGFX.
 
 - `python tools/esp_sim.py`: ESP and M-DC1 together, page at http://127.0.0.1:8099
-- `python tools/test_screen.py`, `tools/test_library.py`, `tools/test_panel.py`: the tests
+- `python tools/test_screen.py`, `tools/test_library.py`, `tools/test_panel.py`, `tools/test_fast.py`, `tools/test_jumps.py`: the tests
 
-More: [what's inside the firmware](docs/FINDINGS.md), [the emulator](docs/EMU_NOTES.md), [third party](THIRD_PARTY.md). MIT licence.
+More: [the jump list](docs/JUMP_LIST.md), [what's inside the firmware](docs/FINDINGS.md), [the emulator](docs/EMU_NOTES.md), [third party](THIRD_PARTY.md). MIT licence.

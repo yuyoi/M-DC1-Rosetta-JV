@@ -11,7 +11,7 @@
 #include "libweb.h"
 HardwareSerial Serial, Serial1; ESPClass ESP; FatShim FFat; bool hostDiskUsed = false; WebServer http(80); Phones ws(81);
 typedef void (*Wait)(uint32_t); typedef void (*Tx)(const uint8_t*, uint32_t); static Wait cbWait; static Tx cbTx;
-extern "C" __declspec(dllexport) uint32_t h_ms = 1000;
+extern "C" __declspec(dllexport) uint32_t h_ms = 1000, h_baud = 31250;
 namespace host { std::deque<uint8_t> rx; std::string root; long diskLeft = -1; void wait(uint32_t n) { cbWait(n); h_ms += n; } void tx(const uint8_t* b, size_t n) { cbTx(b, (uint32_t)n); h_ms += (uint32_t)(n * 320 / 1000 + 1); } }
 #define X extern "C" __declspec(dllexport)
 X void h_setup(const char* root, Wait w, Tx t, int used) { host::root = root; cbWait = w; cbTx = t; hostDiskUsed = used; midiio::begin(); lib::begin(); panel::begin(); ui::address = [] { return String("192.168.4.1"); }; ui::begin(); web::begin(); libweb::begin(); http.heads.clear(); }

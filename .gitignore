@@ -9,6 +9,7 @@
 /docs/*
 !/docs/FINDINGS.md
 !/docs/EMU_NOTES.md
+!/docs/JUMP_LIST.md
 !/docs/screens.png
 !/docs/wiring_screen.png
 !/docs/unit.jpg
@@ -26,3 +27,4 @@ __pycache__/
 *.wav
 *.zip
 *.pdf
+/tools/local/

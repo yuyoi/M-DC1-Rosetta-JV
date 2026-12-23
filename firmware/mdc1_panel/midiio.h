@@ -47,8 +47,9 @@ static void note(char dir, const uint8_t* b, uint32_t n) {
 static void begin() {
   sxmax = 8192; sx = (uint8_t*)heap_caps_malloc(sxmax, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!sx) { sxmax = 2048; sx = (uint8_t*)malloc(sxmax); }
-  M.setRxBufferSize(2048);
+  M.setRxBufferSize(8192);                                      // the fast wave reader brings 31 KB a second
   M.begin(31250, SERIAL_8N1, PIN_MIDI_RX, PIN_MIDI_TX);
+  if (MIDI_TX_INVERT && !M.setTxInvert(true)) Serial.println("midi: could not flip the output");
 }
 
 static void poll() {

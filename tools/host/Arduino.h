@@ -24,17 +24,18 @@ struct String : std::string {
 };
 template <class T> String operator+(const String& a, const T& b) { String r = a; r += b; return r; }
 inline String operator+(const char* a, const String& b) { return String(a) + b; }
-extern "C" __declspec(dllexport) uint32_t h_ms;
+extern "C" __declspec(dllexport) uint32_t h_ms, h_baud;
 namespace host {
 extern std::deque<uint8_t> rx; void wait(uint32_t n); void tx(const uint8_t* b, size_t n);
 extern std::string root; extern long diskLeft;                    // diskLeft >= 0: the disk stops taking bytes after that many
 }
 inline uint32_t millis() { return h_ms; }
 inline void delay(uint32_t n) { host::wait(n); }
+inline void delayMicroseconds(uint32_t) {} typedef int gpio_num_t; inline int gpio_get_level(gpio_num_t) { return 1; }
 constexpr int SERIAL_8N1 = 0, MALLOC_CAP_SPIRAM = 0, MALLOC_CAP_8BIT = 0;
 inline void* heap_caps_malloc(size_t n, int) { return malloc(n); }
 struct HardwareSerial {
-  void setRxBufferSize(int) {} void begin(...) {} void flush() {}
+  void setRxBufferSize(int) {} void begin(...) {} void flush() {} void updateBaudRate(uint32_t b) { h_baud = b; } bool setTxInvert(bool) { return true; }
   int available() { return (int)host::rx.size(); } int read() { int c = host::rx.front(); host::rx.pop_front(); return c; }
   void write(const uint8_t* b, size_t n) { host::tx(b, n); }
   template <class... A> void printf(const char* f, A... a) { ::printf(f, a...); fflush(stdout); } void println(const String& s) { ::printf("%s\n", s.c_str()); }

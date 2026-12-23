@@ -6,7 +6,9 @@
 // Inside the unit they share ground, so no opto. Plan, not measured or tried yet: docs/FINDINGS.md, MIDI ON THE JACK BOARD.
 #define PIN_MIDI_RX   4
 #define PIN_MIDI_TX   5
+#define MIDI_TX_INVERT false  // false = through a Schottky diode (or straight), true = through an NPN transistor, which flips the signal
 #define MIDI_GAP_MS   25      // quiet time between two messages we send: the JV family drops SysEx that comes faster
+
 
 // ---- colour screen: same pins as the S2000 panel, so the same ribbon and screen drivers carry over.
 #define PIN_TFT_SDA   13

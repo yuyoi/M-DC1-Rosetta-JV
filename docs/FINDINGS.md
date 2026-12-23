@@ -125,4 +125,103 @@ So: the display text lives in RAM (0x88:24AA), which is also where a patched fir
 - SOUND EDITING on the screen (edit.h): filter, filter/volume/pitch envelope with a drawing, tone mix, pitch, LFO 1 + 2, whole sound (name, level, mono, glide..), effects. PART goes through all tones / tone 1-4 while editing. All tones = the ones that are on move together. Save as new, save over (asks twice), undo. A sixth button (suggestion: Patch) plays a note.
 - Tone and common byte ORDER = JV-880 layout, taken from the open source editor Edisyn (RolandJV880.java); all ranges agree with the table at 0:C904. Tone = its 116 bytes + 1 unknown at 74h. Performance common 0D-16 = the effects. That the unit stores each value is tested in the emulator; what it does to the SOUND is not (dummy wave ROMs, no voices).
 - Tests: test_screen.py 35, test_library.py 44, test_panel.py 19, each split in halves that run side by side where it helps.
-- MIDI ON THE JACK BOARD (read off a photo, 2026-12-22): IC101 = Sharp PC910 opto (MIDI IN; 2 anode, 3 cathode, 5 GND, 6 output, 7 enable, 8 VCC from datasheet copies). IC102 = HD74LS04P, very likely the MIDI OUT/THRU driver, which output pin is OUT is not traced. PLAN: ESP and unit share ground, so no H11L1. ESP TX -> 10k -> NPN base, collector on PC910 pin 6, emitter GND (keeps the back jack working, needs the ESP's TX inverted: NOT in the firmware yet). OUT pin -> 1k -> GPIO 4, 2k from GPIO 4 to GND. Unmeasured: pull-up on pin 6 (R155 looks like it).
+- MIDI ON THE JACK BOARD (read off a photo, 2026-12-22): IC101 = Sharp PC910 opto (MIDI IN; 2 anode, 3 cathode, 5 GND, 6 output, 7 enable, 8 VCC from datasheet copies). IC102 = HD74LS04P, very likely the MIDI OUT/THRU driver, which output pin is OUT is not traced. PLAN: ESP and unit share ground, so no H11L1. GPIO 5 -> 1N5817 -> PC910 pin 6, stripe towards the ESP. The ESP pulls the line low through the diode, the board's own R155 (1k by its colours, brown black red) pulls it up, so the back jack keeps working. The line's high level is then about 3.5 V. Not measured or tried. An NPN works too (MIDI_TX_INVERT true). OUT pin -> 1k -> GPIO 4, 2k from GPIO 4 to GND. Unmeasured: that R155 goes to pin 6 and 5 V.
+- ESP FLASHED 2026-12-22 (N16R8, was factory MicroPython): boots from app0, own Wi-Fi up, FAT disk ok, two 4 MB OTA slots. Update over Wi-Fi works (app0 -> app1, kept after a restart). home<TAB>wps over USB = join a router by its WPS button: starts, never tried against a router. Opening the USB port restarts it; read it with DTR and RTS off.
+- POWER for the ESP: 5 V from IC107 (TO-220 on the heatsink, marking not readable). By the usual 78xx order seen from the front with the legs to the left: top = in, middle = GND, bottom = 5 V. NOT measured, nor how much current is left. No 3.3 V rail seen anywhere: the ESP board makes its own. IC109 = 78M12A, IC110 = the 12 V one next to it.
+- SCREEN WORKS on the real ESP (JSW, 2026-12-22). Next: power + MIDI wires (docs/wiring_inside.png, local only), then the ROM burn.
+
+## Sister modules and own samples (web + MAME search, 2026-12-22)
+- No firmware dump found for M-DC1, M-SE1, M-VS1, M-OC1 or M-BD1. MAME's `roland_jv80.cpp` has the JV-880 (H8/532) and the RD-500 (H8/510, same CPU as here, so the closest relative), both marked not working.
+- Sellers and fan pages call the M-DC1 a standalone SR-JV80-06 Dance board. Not checked against the ROMs.
+- Own samples: github.com/PythonBlue/SRJV builds an SR-JV80 ROM image from WAV + SFZ (up to 255 multisamples, 8 MB boards) and has experimental patch support. github.com/hackyourlife/srscramble has the address and data line scrambling. github.com/connorzheng97/srjv = a flash SR-JV80 card with an ESP32-S3 (open hardware). Whether the M-DC1's wave ROMs use the same layout is NOT known until one is read.
+- CN102 (2 pins, jack board, empty): nothing in the firmware explains it. SCI1 is never used: its interrupt vectors 56-58 all go to the default RTE. Strings TEST DATA 0-3 exist (factory test).
+- **M-SE1 teardown (sister module): blog.sector101.co.uk/2025/03/05/roland-m-se1-string-ensemble-module-teardown/** Same H8/510, same TC6116AF, 5 wave ROMs of 2 MB (called equal to Hitachi HN624316FB), firmware also in IC10. Its 10 MB were read chip by chip and the SRJV author found them to be a VALID SR-JV image (samples extracted). So the M-DC1's five 2 MB ROMs are probably the same format: not checked. Two empty wave ROM sites there (IC1, IC2), 14 MB estimated as the maximum. Nobody there tried other ROMs in the module. Not mentioned: wave ROM voltage, CN102, a firmware dump.
+
+## First burn (2026-12-22)
+- `build/mdc1_backend_t48.bin` (md5 e42f08de...) burned into AM27C4096 no. 1 of 5 in the T48: 99 s, verify OK, separate read-back identical. NOT yet run in the unit.
+- Before that the ID read 0x5001D00 instead of 0x1001900: bit D2 stuck high = pin 17 without contact. A blank check can't show that (blank is all ones), so check the ID before every burn, never with `-y`.
+- IC10 now has a socket on the board (JSW used Roland's chip to line it up). Notch towards the H8/510, pin 1 on the wave ROM side. Two empty wave ROM footprints next to the battery.
+
+## PLAYING A SOUND WITHOUT ANY WAVE ROM (JSW's idea, 2026-12-22; `fx_lab/cpu_dac.py`, model only, not heard on hardware)
+- Board check (photo 9da8426e): nothing lets the CPU WRITE wave memory. Empty: IC1 (WAVE ROM G) and IC2, both read-only footprints on the wave bus; IC11/JP2, IC17/JP3 and one more small chip + link by IC13 (use unknown). Test pads on every pin of IC24 (effects RAM) and on 10 pins of IC1. The board is printed for M-VS1 / M-DC1 / M-SE1 / M-OC1, so all four share it. In the chip model voices read only wave ROM; IC24 is effects only.
+- BUT the CPU can write a voice's working memory: page <voice>, regs 25-27 = filter INPUT (20 bit), regs 29-2B = filter OUTPUT memory (holds the value when cutoff = 0). A voice with pitch 0 then acts as a DAC: the CPU writes one sample after another, volume / pan / filter / resonance / reverb / chorus stay in the chip.
+- Model result: the test loop comes out, wave ROM all 00 or all FF makes no difference. Numbers: run the script.
+- Room: 251 KB free at 4:1200 plus 62 + 56 + 44 KB = ~410 KB in IC10 (minus our backend). 8 bit: ~26 s at 16 kHz, ~52 s at 8 kHz. FRT1/FRT2 compare B (vectors 42 / 46) are unused by the stock firmware = the sample clock.
+- Open: (1) the select register 3E and the write latch are shared with the stock code, so the sample interrupt must not land inside a stock chip access; (2) stock interrupts run at mask 7, so samples get delayed (jitter / noise) unless they are changed; (3) CPU load not measured (625 cycles per sample at 16 kHz, 10 MHz); (4) a write that lands while the chip is updating that voice may get lost; (5) real chip vs model.
+
+## First power-up with ESP + screen (2026-12-22)
+- ESP and screen run from IC107's 5 V, one panel LED is lit. Screen says NO M-DC1.
+- ESP counters: 8 bytes in for every 9 out, log `e51150` over and over. That is EXACTLY our own PEEK (F0 7D 02 0F 08 00 0D 02 F7) upside down (computed: 50 FB E1 EF FF E5 FB 11). So the yellow wire sits on a 74LS04 output that carries the inverted MIDI IN (first half of the THRU path), not the M-DC1's own OUT. It also proves the send side: diode -> R155 line -> 74LS04 arrives undamaged.
+- Not known yet: whether the CPU runs our ROM (nothing of its own has been heard).
+- Later the same day: yellow wire moved. Leg 8: silent. The next leg (number not confirmed): 0 bytes in, no answer to PEEK, RQ1 (dev 10 / 11, model 46) or Identity Request. `/stat` now shows the level of the yellow wire ("wire high N%", sent over the air, slot app0): 100 % = a real connection to something that rests high (OUT or an unused gate). A loose wire would read low through the 2.2k.
+- So either the leg is an unused gate, or the CPU is not answering (not running, wrong chip in the socket, or MIDI IN not reaching it). Test that needs no wire: do the panel lights follow the buttons?
+- 74LS04 legs so far (JSW, corrected): 10 = our message inverted, **4 = our message clean** (504 of 504 bytes) = the THRU output. 6 = silent, level high (so it can be OUT with nobody answering, or unused). 8 = silent, level not measured. Panel lights follow the buttons, so the CPU runs. Not tried: 2, 12.
+- `tools/local/watch_wire.sh` first took our own RQ1 echo (F0 41 10 46 11) for an answer: a real answer is F0 41 10 46 **12**.
+- Light blink test (`tools/local/blink.sh`, POKE only, no yellow wire): JSW confirmed the panel lights blinked. **OUR ROM runs on the real unit and hears the ESP (green wire + diode + PC910 good, scratch RAM 88:F800 usable).** A running ROM answers PEEK, so the silent legs 6 and 8 are not the OUT: 2 (or 12) is left. On leg 4 the ESP still only hears itself.
+- **LINK UP (2026-12-22): 74LS04 leg 2 = the M-DC1's MIDI OUT.** ESP: alive, rom 1, PEEK F80D = A5 01, RQ1 answered (F0 41 10 46 12 00 00 10 0D 05 5E F7: reverb type 5). The unit also sends active sensing. Final wiring: green PC910 pin 6 via the diode, yellow leg 2 via 1k / 2.2k, 5 V + GND from IC107.
+- First real wave ROM bytes (56-byte blocks, two reads equal): all five 2 MB ROMs answer at 0 / 200000 / 400000 / 600000 / 800000 with the same 48-byte header (`KYB100` at 20h, date `1995-03-28` at 30h) but different sound data (checked at +40000). A00000 and C00000 read FF = the two empty footprints (IC1, IC2), so the chip already has address room for them.
+
+## Next burn, to do
+- Faster link: DONE, works on the real unit, see FAST LINK.
+- Sound playback without a wave ROM: no burn needed for the test, see RAM PLAYER.
+
+## FAST LINK (backend version 2), 2026-12-22. Burned on chip 2 (ID, blank, verify and separate read-back all right), in the unit since 2026-12-23
+- `F0 7D 08 addr(6 nibbles) nn bb F7`: nn blocks of 128 raw wave bytes at 312500 / (bb + 1) baud, two 16-bit sums per block. The ROM sets BRR = bb, sends the burst with interrupts masked (4.3 ms a block), then puts BRR back to 09. FF10 is written as an interval timer (A51D / A53D), not a watchdog, so masking for half a second should not reset the unit.
+- ESP: `/wave?a=&n=&fast=bb`, `/stat` shows "fast ok / bad". `tools/dump_waves.py` uses it by itself and steps down 312500 -> 156250 -> 78125 -> 31250 -> slow reader when blocks come damaged.
+- Tests: test_fast 28/28, test_panel 19/19, test_screen 35/35, test_library 44/44. 17.5 KB/s in the emulator (its CPU timing is approximate) against 1.8 KB/s measured on the unit now.
+- Not known until it runs on the unit: whether 74LS04 leg 2 -> 1k / 2.2k -> GPIO 4 is clean at 312500, the CPU's real speed per byte, what gear on MIDI OUT makes of the noise.
+- Files: `build/mdc1_backend_t48.bin` md5 db28e0c4da97dd436ab26ccbd8c37dd6 = version 2. `build/mdc1_backend_v1_t48.bin` md5 e42f08de2d1196dda8a5e1e09ba1c96a = version 1, the one in the unit.
+- test_panel's RAM check compares with five stock boots at shifted timing now: 28 voice bytes around 93E8 flip with boot timing on Roland's own ROM too.
+
+## WAVE ROMS COPIED, 2026-12-22
+- `dumps/waves.bin`, 10,485,760 bytes, md5 4bd6e82c022de2d045f996214debad63, 0 of 20 random spot checks wrong (second copy next to it). Took about 95 minutes over MIDI. Never goes on GitHub.
+- Not scrambled as the CPU reads it. Header at 0: 60h = number of samples (384h = 900); pointers at 80h: 9FC0B8 sample table (900 x 18 bytes, ends exactly at A00000), 9F84B8 wave table (256 x 3Ch: name 12, key splits 16, sample numbers 16 x 2), 8Ch: 9E1C22 presets (255 x 16Ah), 9D7462 unknown, 9D660A performances (Rave, Ground BEAT, ...), 9C70AE unknown (demo songs?), 9C6BB3 unknown.
+- Sample entry: volume, start 3, loop 3, end 3, loop mode (0 in all 900), ?, ?, root key at +13, rest not worked out.
+- Samples: signed 8-bit steps shifted by a 4-bit exponent per 16 bytes, exponents at (bank start + offset >> 5): `tools/wave_decode.py`.
+- ESP runs build Dec 22 2026 15:35:26 (slot app1) with the fast reader.
+
+## FAST LINK ON THE REAL UNIT, 2026-12-23
+- Chip 2 (rom 2) in the unit. Random 16 KB reads compared with dumps/waves.bin: 312500 baud 18 of 18 right (286 KB), 156250 10 of 10, 78125 6 of 6, 31250 3 of 3. No damaged block, no overflow.
+- Measured 21.5 KB/s through the ESP and Wi-Fi (old reader 1.8 KB/s): all 10 MB would take about 8 minutes.
+- That was measured from the M-DC1 to the ESP. The other direction at full speed: see the RAM player below.
+- Free (FF) wave ROM space: 92C100-9C6BB3 (618 KB), read from the dump.
+
+## RAM PLAYER: the ESP streams a sound, the CPU hands it to a voice, no burn (2026-12-23, later run on the unit, see below)
+- JSW's idea (ESP feeds, CPU translates). The UART is the sample clock: 312500 baud = 31250 bytes a second, one 8-bit mono sound, any length that fits the ESP's PSRAM. No sample buffer in the M-DC1.
+- Code runs from RAM (FB20, 393 bytes) through a made-up stack frame at FAFC: the RTOS keeps task 2's sleeping SP (06FC) at 88:0042, one POKE of its high byte starts us. Gone after a power cycle. The last MIDI byte of that POKE comes 5 ms late, so the task is asleep for sure (without the pause the start is sometimes overwritten, harmless).
+- Safety: the player says A5 at the new speed before the ESP sends anything, ends 20 ms after the last byte, restores UART, voice and stack.
+- Through the voice filter (regs 25-27) the model loses / bends the treble and gets unstable above cutoff 3E80 with high damping. Straight into the filter output memory (regs 29-2B, cutoff 0): flat within 0.1 dB, 50 Hz - 15 kHz. Default.
+- Emulator: every byte taken, slowest pick-up 49 of 320 cycles (the emulator counts a flat 7 cycles per instruction, so not exact). Tests: tools/test_ram_player.py, tools/test_play.py. Tool: tools/play.py, ESP: POST /play (player.h).
+- While it plays the M-DC1 does nothing else: no notes, no buttons, LEDs dark. Playing next to normal notes would need an interrupt version (lower rate), not made.
+
+## Start picture
+- `tools/make_cover.py` draws it (428x142, `cover.h`, PNG). Stays until a button is pressed or a sound is loaded, comes back after 20 s when there are no sounds. The press that takes it away does nothing else.
+
+## ON THE UNIT: THE RAM PLAYER TAKES EVERY BYTE (2026-12-23)
+- 2.6 s streamed 3 times at 312500 baud: 81250 of 81250 bytes each time, 0 damaged, afterwards the unit answers as before (PEEK, version 2). So the direction ESP -> diode -> PC910 -> M-DC1 is good at full speed. Not listened to yet.
+- Unit RAM copied (`dumps/ram/unit_a.bin`, 75 s over PEEK, local only). E000-F7FF and F900-FFFF hold power-on noise (75 % ones) and did not change: never used, so our RAM area is free.
+- **NOTES SOUND IN THE EMULATOR NOW:** they were silent because the zeroed battery RAM has empty key maps, and the chip stub answered 0. Fix: unit RAM 2E00-D57F over the booted state + `tools/chipreg.py` (chip registers read back, 30:34 counts). Replaces EMU_NOTES 4.
+- Streaming next to Roland, with a very busy pattern (48 notes in 122 ms, 28 voices): 116 voice write groups, none with interrupts on, so a sample can go in between without hitting them. Only the on/off mask (regs 0-3, no voice select) is written with interrupts on. Lost bytes: 31.2 kHz 9 %, 15.6 kHz 2 %, 10.4 kHz 0 %. CPU has 0 % spare in that pattern, so notes would come later. Emulator timing is approximate. The "hold" run sounded no voices: ignore it.
+
+## THE JUMP LIST RUNS ON THE REAL CHIP (2026-12-23). JSW: "a sound LLM running in an old Roland rack"
+- What it is and how to use it: [JUMP_LIST.md](JUMP_LIST.md).
+- `tools/jump_play.py` (code + 300-piece chord in RAM, 1586 bytes over POKE in 53 s, no burn, no wire): voice 27, bank 8, pitch 1.0, 18000 jumps in 2.25 s, none missed, errors 0. Voice in the right piece at 300 of 300 logged jumps. Afterwards the unit answers as before.
+- Running sum read back at regs 25 / 39-3B: 297 of 300 equal our list exactly (scale 1.0000, constant offset -2208 left from the start). The other 3 are off by exactly 6 or 7 x 65536 = only the top digit misread, low 16 bits right. So the TC6116 does the jumps, the exponents and the sum like the chip model.
+- Emulator test of the same code: `tools/test_jumps.py`. Chord quality 25 dB (4-byte pieces, forced to loop exactly).
+- NOT done: other pitches on the unit, several voices, next to Roland's own notes, how it sounds. Playing it on the keys needs a ROM burn (chip 3).
+
+## OWN SOUNDS FROM THE KEYS: THE ENGINE IN THE ROM (2026-12-23, emulator + chip model only, NOT burned)
+- `tools/build_keys.py`, engine at 4:5000, about 2.9 KB. A patch whose wave is a "marker" wave: Roland starts the voice as always, our hook at 0:27C2 points it at our list. Our timer then moves the end and the next place after every piece.
+- Count along: the timer wakes when the voice has just jumped (ticks per piece from Roland's pitch), writes the new end + next place, and looks at the chip every 4th jump (address read at 05 / 3A-3B, known good on the real chip). One look per round, the others count once more.
+- Start: a new voice circles in the silent first piece until the timer lets it out, record n waits n laps, so keys hit together come in one after the other.
+- Safety net: a voice that ran past its piece gets a new end 6 samples ahead (high part read from the chip at 39 and written BEFORE the low word: the chip takes all 20 bits when the low byte is written). A click instead of a dead note.
+- Roland frees a voice -> our record is marked and the timer stops the voice (pitch 0) at its next turn.
+- Interrupts: level 7 = ONLY our timer (timer 2 compare B, vector B8, timer 2 free running). Roland's 1 ms routine at 0:2A67 moved to timer 1 compare B (vector A8, OCRB = 04E2, on/off = bit 6 of FEA0) at its old level 6. 58 of Roland's "all off" lowered to 6, 101 kept (they touch the chip).
+- 0:4A7A (voice-free bookkeeping, 28 loops) blocked the timer 3.4 samples -> runs at level 6. Roland's key-on 0:1BF5 runs unmasked: a hook there must mask itself.
+- One voice per key: the marker patch has 2 tones. Sysex "tone switch off" for tones 2-4 (JV-880 map, part 3: 00 02 29/2A/2B 03 = 00) halves the cost: 2 keys 64 % -> 34 % CPU.
+- Results (8 tests incl. Roland's own busy 9-channel pattern next to ours): 0 lost, 0 slips, 0 wrong sums at the assumed CPU speed, at 14 % and 29 % slower, at 32000 and 33103 Hz. At 57 % slower: slips, all caught.
+- Cost: about 16 % CPU per voice at pitch 1 with 8-sample pieces. 4 keys at once = 65 %, and their sound comes about 110 ms late (Roland's own note work starves). 1 key: about 5 ms.
+- Clocks: CPU 10.000 MHz, timer tick 2.5 MHz. Sound chip crystal 24 MHz; Roland writes chip reg 3D = 7B at 0:1F69 -> by the model 24 MHz / 725 = 33103 Hz, not 32000. NOT measured. `K1` in build_keys.py.
+- Flaw, not fixed: "who makes room" goes round the records, it is not the oldest voice.
+- NOT known: real cycle cost of the code (the emulator counts a flat 7 cycles an instruction), a real boot of this ROM, stack room, keys above the marker wave's zone, pitch bend / vibrato, anything of this on hardware.
+- Idea, not tried: the chip's own interrupt (IRQ0, Roland's handler 0:29EA). In the model it fires when a voice's address >= its loop address, which is true right after any jump, so it could announce every jump without a timer. Catch: the list would have to climb through the ROM. Needs tests on the real chip.

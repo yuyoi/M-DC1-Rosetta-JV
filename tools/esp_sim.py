@@ -27,18 +27,25 @@ def build():
 class Esp:
     """one ESP on one emulated unit (rig); a new Esp on the same folder = a reboot"""
     def __init__(s, dll, rig, folder, used=0):
-        mine = '%s_%d_%d.dll' % (dll[:-4], os.getpid(), next(_n)); shutil.copy(dll, mine); s.d = C.CDLL(mine); s.rig = rig; s.pos = len(rig.e.sci[0].txlog); s.sent = bytearray(); s.mute = False
+        mine = '%s_%d_%d.dll' % (dll[:-4], os.getpid(), next(_n)); shutil.copy(dll, mine); s.d = C.CDLL(mine); s.rig = rig; s.pos = len(rig.e.sci[0].txlog); s.sent = bytearray(); s.mute = False; s.clash = s.late = 0
         s.d.h_body.argtypes = [C.POINTER(C.c_void_p)]; s.d.h_type.restype = s.d.h_disp.restype = C.c_char_p
         s._w, s._t = WAIT(s.wait), TX(s.tx); s.d.h_setup(folder.encode(), s._w, s._t, used)
     def adv(s, cycles):
         e = s.rig.e; end = e.cycles + cycles
         while e.cycles < end: e.step()
-        log = e.sci[0].txlog; b = bytes(x for _, x in log[s.pos:]); s.pos = len(log)
+        log, brr = e.sci[0].txlog, e.sci[0].txbrr; baud = C.c_uint32.in_dll(s.d, 'h_baud').value
+        b = bytes(x if 312500 // (brr[i] + 1) == baud else (x * 29 + 77) & 0xFF for i, (_, x) in enumerate(log[s.pos:], s.pos)); s.pos = len(log)      # wrong speed = garbage
         if b and not s.mute: s.d.h_rx(b, len(b))
     def wait(s, ms): s.adv(ms * CYC_MS)
     def tx(s, p, n):
+        b = C.c_uint32.in_dll(s.d, 'h_baud').value
+        if b != 31250:                                                        # samples for the player in the M-DC1's RAM (player.h), or a mistake
+            brr = s.rig.e.sci[0].brr; s.clash += 312500 // (brr + 1) != b
+            if s.mute: return
+            for i in range(0, n, 16): s.rig.e.inject_midi(bytes(x if 312500 // (brr + 1) == b else (x * 29 + 77) & 0xFF for x in p[i:min(n, i + 16)])); s.adv(16 * 10_000_000 * 10 // b); s.late = max(s.late, len(s.rig.e.sci[0].rxq))
+            return
         for i in range(n):
-            s.sent.append(p[i])
+            s.sent.append(p[i]); s.clash += s.rig.e.sci[0].brr != 9 or C.c_uint32.in_dll(s.d, 'h_baud').value != 31250
             if not s.mute: s.rig.e.inject_midi(bytes([p[i]]))
             s.adv(3200)                                                       # one byte at 31250 baud
     def run(s, ms):

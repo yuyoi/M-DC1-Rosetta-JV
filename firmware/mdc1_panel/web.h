@@ -7,6 +7,8 @@
 //   GET  /panel  state as JSON; ?on=0|1 = give back / take the buttons; ?k=N&act=M = what button N does; ?tap=N = run it now.
 //   GET  /peek   ?a=HEX&n=1..48   bytes of the M-DC1's RAM, hex.     GET /poke ?a=HEX&v=HEX
 //   GET  /wave   ?a=HEX&n=1..127  n blocks of 56 bytes from the wave ROMs, binary (tools/dump_waves.py uses this)
+//        /wave?a=HEX&n=1..127&fast=0..15   n blocks of 128 bytes at 312500 / (fast + 1) baud, needs our ROM version 2
+//   POST /play   a file of samples (31250 a second, made by tools/play.py), header X-Rosetta: 1. Plays it on the M-DC1, answers when it is over (player.h)
 //   GET  /screen.bmp  what is on the colour screen now
 //   GET  /log   the last messages, text.     GET /stat   counters.
 // Sending is always a message YOU asked for. Nothing here probes the M-DC1 by itself.
@@ -17,6 +19,7 @@
 #include "phones.h"
 #include "panel.h"
 #include "ui.h"
+#include "player.h"
 
 extern WebServer http;
 extern Phones ws;
@@ -111,10 +114,26 @@ static void begin() {
     panel::poke(a, v); http.send(200, "text/plain", "sent");
   });
   http.on("/wave", [] {
-    static uint8_t buf[127 * panel::WAVE_BLOCK]; long a = strtol(http.arg("a").c_str(), nullptr, 16); int n = http.arg("n").toInt();
+    static uint8_t buf[127 * panel::FAST_BLOCK]; long a = strtol(http.arg("a").c_str(), nullptr, 16); int n = http.arg("n").toInt();
     if (!http.hasArg("a") || a < 0 || a > 0xFFFFFF || n < 1 || n > 127) { http.send(400, "text/plain", "a = 0-FFFFFF, n = 1-127"); return; }
+    if (http.hasArg("fast")) {
+      if (panel::version < 2) { http.send(501, "text/plain", "The M-DC1 has no fast link: its ROM is older"); return; }
+      if (!panel::fast(a, n, http.arg("fast").toInt(), buf)) { http.send(504, "text/plain", "No answer, or a damaged block: ask again"); return; }
+      http.setContentLength((size_t)n * panel::FAST_BLOCK); http.send(200, "application/octet-stream", ""); http.client().write(buf, (size_t)n * panel::FAST_BLOCK); return;
+    }
     if (!panel::wave(a, n, buf)) { http.send(504, "text/plain", "No answer, or a damaged block: ask again"); return; }
     http.setContentLength((size_t)n * panel::WAVE_BLOCK); http.send(200, "application/octet-stream", ""); http.client().write(buf, (size_t)n * panel::WAVE_BLOCK);
+  });
+  http.on("/play", HTTP_POST, [] {
+    if (http.header("X-Rosetta") != "1") { http.send(403, "text/plain", "Not from one of our own pages"); return; }
+    if (player::full || !player::len) { http.send(400, "text/plain", player::len ? "Too long" : "No sound came in"); return; }
+    uint32_t took; uint8_t bad; const char* why = player::play(took, bad); if (why) { http.send(504, "text/plain", why); return; }
+    http.send(200, "text/plain", String("played ") + took + " of " + player::len + ", damaged " + bad);
+  }, [] {
+    HTTPUpload& u = http.upload();
+    if (u.status == UPLOAD_FILE_START) { player::len = 0; player::full = false; player::ours = http.header("X-Rosetta") == "1"; }
+    else if (u.status == UPLOAD_FILE_WRITE && player::ours) player::add(u.buf, u.currentSize);
+    else if (u.status == UPLOAD_FILE_ABORTED) player::len = 0;
   });
   http.on("/screen.bmp", [] {                                     // 16-bit BMP, top row first
     if (!ui::ready) { http.send(503, "text/plain", "No screen"); return; }
@@ -130,8 +149,9 @@ static void begin() {
     http.send(200, "text/plain", s);
   });
   http.on("/stat", [] {
+    int up = 0; for (int i = 0; i < 1000; i++) { up += gpio_get_level((gpio_num_t)PIN_MIDI_RX); delayMicroseconds(40); }   // the wire from the M-DC1: idle MIDI = high, loose = low (the 2k)
     http.send(200, "text/plain", String("in ") + midiio::nIn + " B, out " + midiio::nOut + " B, sense " + midiio::nSense + ", sysex cut short " + midiio::nCut +
-                                    ", overflow " + midiio::nOver + ", logged " + midiio::seq + ", heap " + ESP.getFreeHeap() / 1024 + " KB");
+                                    ", overflow " + midiio::nOver + ", logged " + midiio::seq + ", heap " + ESP.getFreeHeap() / 1024 + " KB, wire high " + up / 10 + "%, rom " + panel::version + ", fast ok " + panel::fastOk + " bad " + panel::fastBad);
   });
 }
 static void push() {                                              // new log entries to every open page

@@ -26,8 +26,8 @@ class Unit:
        
         e.pos = len(r.e.sci[0].txlog); e.mute = False; return m[0][9:-2] if m else None
 def library(u, check):
-    e, tap, snap, st, post, L = u.e, u.tap, u.snap, u.st, u.post, u.L; ps = [L.patch(n) for n in NAMES]; e.run(60); snap('Unit not found yet, empty library')
-    e.req('/lib/import', 1, file=('JV Dance', L.bank(ps)), b='JV Dance'); e.req('/lib/import', 1, file=('Pads', L.bank(ps[4:7])), b='Pads'); e.run(2300)
+    e, tap, snap, st, post, L = u.e, u.tap, u.snap, u.st, u.post, u.L; ps = [L.patch(n) for n in NAMES]; e.run(60); c0 = snap('Start picture').tobytes()
+    e.req('/lib/import', 1, file=('JV Dance', L.bank(ps)), b='JV Dance'); e.req('/lib/import', 1, file=('Pads', L.bank(ps[4:7])), b='Pads'); e.run(2300); check('start picture stays until a button is pressed', snap().tobytes() == c0); tap(PLAY); e.run(100); check('  and that press does nothing else', st()['slot'] == -1 and not any(bytes([0x90 | c, 60, 100]) in e.sent for c in range(16)))
     a = snap('First start: it asks for the buttons'); check('asks for the buttons by itself on a new unit', u.acts()[NEXT] == 'nothing')
     tap(NEXT); tap(NEXT); snap('Same button twice'); tap(PREV); b = snap(); check('goes on to the next question', a.tobytes() != b.tobytes()); tap(OK, BACK, PART); snap('Sixth button plays a note'); tap(PLAY)
     m = u.acts(); check('six buttons taught, the rest left alone', [m[k] for k in (NEXT, PREV, OK, BACK, PART, PLAY)] == ['screen: next', 'screen: previous', 'screen: OK', 'screen: back', 'screen: part', 'preview note'] and sum(v != 'nothing' for v in m.values()) == 6, str(m)); e.run(2300); snap('Patch list')
@@ -64,12 +64,17 @@ def editing(u, check):
     tap(BACK, OK, NEXT, OK); e.run(200); f0 = u.ask(0, 0, 0x10, 0x0D, n=10); snap('Effects'); tap(OK, NEXT, OK, NEXT, OK, NEXT, OK); f1 = u.ask(0, 0, 0x10, 0x0D, n=10); check('effects change in the unit', f1[0] == (f0[0] + 1) and f1[1] == f0[1] + 1 and f1[2:] == f0[2:], '%s %s' % (f0, f1)); snap('Reverb level')
     tap(BACK, PREV, OK); e.run(200); tap(OK); post('/lib/load', b='JV Dance', i=0); e.run(500); tap(BACK); snap('Another patch came in while editing'); tap(OK, OK, NEXT, OK); x = ps[0][1][0x4A]; y = four(0x4A)[0]; check('the editor follows a patch from the phone', y == (min(127, x + 1) if ps[0][1][3] else x), '%d %d' % (x, y))
     u.rig.e.inject_midi = lambda *_: None; tap(OK, BACK, BACK); e.run(9000); g = snap('Unit gone').crop((300, 0, 428, 24)); check('says when the unit is gone', any(r > 200 and b < 160 for _, (r, _, b) in g.getcolors(9999)))
+def start(u, check):                                               # nothing saved yet: picture, a button, the empty list, picture again
+    e, tap, snap = u.e, u.tap, u.snap; a = snap().tobytes()
+    for k, x in {NEXT: 14, PREV: 15, OK: 16, BACK: 17}.items(): e.req('/panel', k=k, act=x)
+    e.run(2300); check('start picture stays', snap().tobytes() == a); tap(NEXT); e.run(100); b = snap('Empty library').tobytes(); check('a button leads to the list', b != a); e.run(19000); check('the list stays 20 s', snap().tobytes() == b); e.run(1500); check('then the start picture again', snap().tobytes() == a)
+HALVES = ('library', 'editing', 'start')
 def main(half=None, out=None):
     here = os.path.abspath(__file__)
-    if half not in ('library', 'editing'):
+    if half not in HALVES:
         import test_panel as T, esp_sim as S
-        out, dll, tmp = half, S.build(), tempfile.mkdtemp(); jobs = [subprocess.Popen([sys.executable, here, h, os.path.join(tmp, h), dll], stdout=subprocess.PIPE, text=True) for h in ('library', 'editing')]; bad = 0; shots = []
-        for h, j in zip(('library', 'editing'), jobs):
+        out, dll, tmp = half, S.build(), tempfile.mkdtemp(); jobs = [subprocess.Popen([sys.executable, here, h, os.path.join(tmp, h), dll], stdout=subprocess.PIPE, text=True) for h in HALVES]; bad = 0; shots = []
+        for h, j in zip(HALVES, jobs):
             print(j.communicate()[0]); bad += j.returncode; d = os.path.join(tmp, h)
             if os.path.exists(d): shots += [(t, Image.open(os.path.join(d, '%02d.png' % i))) for i, t in enumerate(json.load(open(os.path.join(d, 'names.json'))))]
         if out:
