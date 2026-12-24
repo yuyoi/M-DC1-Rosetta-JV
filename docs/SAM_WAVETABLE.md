@@ -2,7 +2,7 @@
 
 **SAM = Small Audio Model.** Named by JSW (JunkSmith Wizard / [yuyoi](https://github.com/yuyoi)) on 23 December 2026. First called the SAM Wavetable technique, because the chip ends up playing a wavetable that a small model picked.
 
-**Status: experiment passed in the emulator.** That means a CPU emulator of the M-DC1 running our ROM, wired to a software model of the sound chip. It has not run on a real unit yet.
+**Status:** one voice plays a seagull on the **real unit** from RAM, no burn. As the wave of a normal patch, played from the keys, 16 at once: **works in the emulator** (a CPU emulator of the M-DC1 running our ROM, wired to a software model of the sound chip), ROM image ready, not burned yet.
 
 ## The idea
 
@@ -77,20 +77,70 @@ The sound chip has a signal for exactly this, the one Roland uses for one-shot s
 
 Not shown yet: the real interrupt (the test only watched the wire), several voices signalling at once, sound while it happens.
 
-## As the wave of a normal patch (emulator)
+## As the wave of a normal patch (emulator, ROM build ready, not burned yet)
 
-The goal is a SAM wave that you pick like any other wave in a patch, with Roland's filter, envelopes, LFO and effects on top. A first ROM build does this in the emulator with the chip model: a marker wave in a tone starts the seagull table on that voice, the key's pitch and the patch's level carry over, and normal notes play next to it. 8 keys at once: no voice left its loops.
+The goal is a SAM wave that you pick like any other wave in a patch, with Roland's filter, envelopes, LFO and effects on top. The ROM build does this now. A marker wave in a tone starts the SAM table on that voice. The key's pitch and the patch's level carry over, the patch's filter can close it further, and normal notes play next to it.
 
-CPU cost in the emulator (a flat 7 cycles per instruction, the real CPU is faster): about 2.3 % per voice with a 1 ms tick, about 1.4 % with a 2 ms tick and longer loops. That is the build that still asks the chip where the voice is. The signal above should take most of that away. Not measured yet.
+Everything in this part: CPU emulator + chip model, a flat 7 cycles per instruction, the image booted from reset, the seagull, one voice per key. "Match" = 20 heard bands against the recording. **Not on a real unit yet: it needs a burn.**
+
+| Test | Result |
+|---|---|
+| Key 60, flat patch (filter off, no effects) | match **11.5 dB**, 6.4 % CPU |
+| Key 60, the default patch | 11.2 dB |
+| 8 keys 60 to 72 | clean, 30 % CPU |
+| 8 keys 48 to 60 | clean, 39 % |
+| 8 keys 36 to 48 | clean, 49 % |
+| 16 keys 43 to 72 | clean, 53 % |
+| 2 SAM keys + 2 normal notes | clean, 11 % |
+
+Clean = no voice dropped, no sample played outside a loop of the table, and a voice's running sum has the same range with 8 keys as with one.
+
+The match went 5.2 dB (first ROM build) to 11.5 dB. What moved it:
+
+| Step | Match after |
+|---|---|
+| First ROM build | 5.2 dB |
+| **Pitch.** Roland plays the marker wave 58 cents flat at key 60, so every harmonic sat 3.5 % low. The table now corrects it | 8.2 dB |
+| **Short loops.** One period of the sound per loop instead of four, and a pitch finder that reaches 1 kHz | 9.1 dB |
+| **A filter per step.** Each row also sets the chip's own voice filter (28 cutoffs x 5 dampings) | 10.9 dB |
+| **Closed-loop pick.** For every step the PC plays the 32 best loops in that step's place, with the engine's real timing, and keeps the one that sounds closest | 11.5 dB |
+
+### How a step works now
+
+The chip's own signal does the timing, the CPU never asks where the voice is:
+
+1. The 1 ms tick puts the loop address K bytes before the **end** of the loop the voice is in, and arms the signal.
+2. The voice gets there, the chip signals, the handler writes the real new loop.
+3. The voice reaches the end and lands on byte 0 of the new loop. The handler writes the new end, pitch, level and filter (in 3 to 5 samples).
+
+If the handler is late, the chip plays the last K + 1 bytes again and leaves then. So the translator only keeps loops whose **last K + 1 bytes sum to zero**: a repeat changes nothing.
+
+### Things the chip does (chip model + Roland's code)
+
+- **Voice filter:** state-variable, per voice. `low += F*band; high = in - low - q*band; band += F*high`, F = target byte / 128, q = damping byte / 64. Order in the chip: loop at full size, then filter, then level.
+- **Block rule.** Wave data is 8-bit steps with one exponent per 16-byte block. At pitch above 1 a voice that wraps in the wrong place reads the loop start with the wrong exponent, and its running sum walks off for good (key 72: +2400 a lap). Rule for a loop S..E at up to 4 bytes a sample: `E & 15 >= 3`, and `S & 15 <= 12` or the next block has the same exponent. The book only holds such loops.
+- **Effect sends** are not scaled by the pan registers, so quiet steps stayed loud in the reverb. The engine scales them with the row's level.
+- **Level bytes:** a straight line down to 3; 1 and 2 are silent.
+- **The tick** is 32.0128 chip samples in the emulator, not 32. On the real unit: not measured.
+
+### What gave nothing (measured)
+
+Two voices per key (10.6 dB), gliding levels (10.5), 150 candidates a step, no penalty for changing loop (fit 18 to 20 dB on paper, 9.3 to 10.3 heard).
+
+### Where it stands
+
+Every table variant lands at 11.7 to 11.8 dB on the chip model. About 0.8 dB is lost because a jump can only happen at a lap end, so its time scatters by up to a lap. With perfect loops this method tops out near 13 to 14 dB. It is clearly the gull, with Roland's tone colour, and you can still tell it from the recording.
+
+Limits: 2 octaves under the root is the floor (key 24 drops). One SAM sound, on keys up to 72. The table ends, held notes do not loop yet. About 3 to 6 % CPU a voice in this model.
 
 ## Not done yet
 
-- The ROM build on a real M-DC1 (so far: emulator). It needs a burn.
-- A ROM build that uses the chip's signal for steps up, and a translator that prefers steps up.
-- Notes after a real power-on with the new ROM, shown in the emulator.
-- Keys far above the recorded pitch (laps get too short), held notes (looping tables), more than one SAM wave.
-- More voices per key do not add up on the chip (their phases walk apart): about 8 dB match is the wall for the seagull with one voice per key.
+- **The ROM build on a real M-DC1.** The image is ready, the burn is next. Not shown on the real chip: a signal point inside the loop the voice is in, the handler's own looks, the filter rows, the block rule, the real tick and CPU speed.
+- Held notes (looping tables), more than one SAM wave, keys above 72, a table per key zone.
+- A row's filter cutoff does not follow the key.
+- More voices per key do not add up on the chip (their phases walk apart).
 - Real recordings as targets beyond the seagull. An exact attack from the jump list in front of the loops.
+- The engine and the translator live in a lab folder that is not in this repo yet.
 
 ## Try it
 
