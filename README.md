@@ -12,6 +12,10 @@
 
 *The real unit closed up on 25 December 2026: our ROM in the socket, the ESP32-S3 colour screen in the display window, the antenna in.*
 
+![Rosetta JV-C in the rack, top slot](docs/unit_rack.jpg)
+
+*And in the rack the same day, top slot.*
+
 ![The same unit with the lid off](docs/unit.jpg)
 
 *Two days earlier, with the lid off.*
