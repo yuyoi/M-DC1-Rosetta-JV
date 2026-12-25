@@ -151,6 +151,10 @@ All runs clean. The sound is the same, the cost is under half.
 
 ## No loops: pieces played once (emulator)
 
+![The gull rebuilt from ROM pieces. Part 1: six thousandths of a second, the recording against what the sound chip played, one colour per piece. Part 2: where the pieces sit in the nine banks of wave ROM. Part 3: the whole call as two sound pictures.](sam_pieces.png)
+
+*Drawn from the emulator run of 25 December 2026, after a first timing fix: length off by 0.02 %, 24 dB in heard bands as it came, 6753 of 6840 pieces exact to the sample. The table below is the run before that fix.*
+
 JSW asked: "how can we eliminate the loops?" This is the answer. A loop repeats one shape, and a real sound never repeats. So nothing repeats any more.
 
 - A **piece** is 16 bytes of Roland's wave ROM, from any of the 9 banks, played **once**.
