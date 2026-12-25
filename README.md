@@ -6,9 +6,15 @@
 >
 > [How the jump list works, hardware measurements and credits](docs/JUMP_LIST.md)
 
-![Rosetta JV-C on a real Roland M-DC1](docs/unit.jpg)
+![Rosetta JV-C: the Roland M-DC1 closed up, colour screen in the display window](docs/unit_closed.jpg)
 
-*A real M-DC1 with our ROM in the socket and the ESP32-S3 screen in the window, 23 December 2026.*
+![The colour screen close up](docs/screen_closeup.jpg)
+
+*The real unit closed up on 25 December 2026: our ROM in the socket, the ESP32-S3 colour screen in the display window, the antenna in.*
+
+![The same unit with the lid off](docs/unit.jpg)
+
+*Two days earlier, with the lid off.*
 
 **Roland M-DC1 / MDC1 Dance module** mod. New code in the firmware chip and an ESP32-S3 inside the case, so the module gets a
 colour screen, a patch library and sound editing on its own buttons.
