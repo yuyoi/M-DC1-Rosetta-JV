@@ -153,7 +153,7 @@ All runs clean. The sound is the same, the cost is under half.
 
 ![The gull rebuilt from ROM pieces. Part 1: six thousandths of a second, the recording against what the sound chip played, one colour per piece. Part 2: where the pieces sit in the nine banks of wave ROM. Part 3: the whole call as two sound pictures.](sam_pieces.png)
 
-*Drawn from the emulator run of 25 December 2026, after a first timing fix: length off by 0.02 %, 24 dB in heard bands as it came, 6753 of 6840 pieces exact to the sample. The table below is the run before that fix.*
+*Drawn from the emulator run of 25 December 2026, after a first timing fix: length off by 0.02 %, 24 dB in heard bands as it came, 6753 of 6840 pieces exact to the sample.*
 
 JSW asked: "how can we eliminate the loops?" This is the answer. A loop repeats one shape, and a real sound never repeats. So nothing repeats any more.
 
@@ -163,29 +163,50 @@ JSW asked: "how can we eliminate the loops?" This is the answer. A loop repeats 
 
 The wave ROMs are not touched. The pieces are Roland's own bytes, the list of where they are sits in the program ROM.
 
-Emulator + chip model, flat 7 cycles per instruction, the seagull, key 60, one voice, flat patch, started by hand (not from a booted image):
+Emulator + chip model, flat 7 cycles per instruction, the seagull, flat patch. The plan the PC made reads 25.2 dB in 20 heard bands and 18.7 dB on the wave itself. The numbers below are what came out of the chip model **as it played**, nothing laid back in place afterwards:
 
 | | Loops | Pieces played once |
 |---|---|---|
-| Match, 20 heard bands | 11.5 dB | **25.1 dB** |
-| Match, the wave itself, sample by sample | about 0 dB | **18.6 dB** |
-| CPU per voice | 3.9 % | 13 % |
+| Match, 20 heard bands, key 60, from a real boot of the image | 11.5 dB | **24.3 dB** |
+| Match, the wave itself, sample by sample | about 0 dB | about 16 dB with the slipped samples allowed for (best run, none slipped: **18.4 dB**) |
+| CPU per voice at key 60 | 3.9 % | 13 % |
 | ROM space for the gull (3.6 s) | 6 KB | 56 KB |
 
-6964 pieces, 6964 signals, none dropped. 6622 of 6840 pieces are exact to the sample against the ROM data.
+6964 pieces, 6964 signals, none dropped, in every run. The length is right to 0.01 %.
 
 Shorter pieces are closer, and cost more CPU (PC plan, wave match): 8 bytes 31 dB, 16 bytes 19 dB, 24 bytes 14 dB, 32 bytes 11 dB. Accuracy is jumps per second.
 
+### What changed on 25 December
+
+**A correction first.** This page said that 6 % of the pieces came late "because Roland's own code holds our interrupt up". That was wrong. Measured, the late pieces came from **our own** 1 ms tick (the voice was still on its list) and from the panel timer routine, which blocked every interrupt while it also ran our backend. Roland's own share is the task switch: about 2 % of the pieces, one sample each.
+
+- A piece voice leaves the tick after its first piece. From there only the chip's own signal works on it.
+- The chip's signal gets the top interrupt level, and the panel timer routine no longer blocks it (four small patches in the program ROM).
+- The handler looks where the voice stands. Too far or too short against where it should stand, and the next piece is made that much shorter or longer. Time never drifts.
+- **A piece that is a whole sample late:** for one sample the voice gets its own pitch plus one byte per byte it is late. The chip walks the late bytes itself and adds them up, so the piece goes on at the right place with the right level. It needs no extra list space.
+- The pitch is corrected per key, because every jump holds one sample.
+
+| Run, key 60 voice, 20 heard bands as it played | Match | CPU |
+|---|---|---|
+| Key 60, one voice | 24.3 dB | 13 % |
+| Keys 60 and 67 together | 21 to 22 dB | 33 % |
+| Four voices on key 60 | 21.6 to 22.6 dB | 49 % |
+| Chord 60 64 67 72 | 12.3 dB | 68 % |
+
+Every key lands within 1 cent alone (keys 48, 60, 67, 72 tried) and within about 3 cents inside the chord. At key-off Roland only turns the level down; the pieces go on to the end of the list.
+
+For comparison, **Roland's own waves**: 1 key (3 voices) and 4 keys (12 voices) both come out 99.95 to 100 % exact against the wave ROM. The chip walks the ROM alone there and the CPU does nothing per sample, so voices cannot get in each other's way. A piece voice needs a CPU visit about 1900 times a second. That is the whole difference.
+
 **What is not right yet:**
 
-- **Late pieces.** 6 % of the pieces end 1 to 3 samples late, because Roland's own code holds our interrupt up. Over the gull the sound falls 16 ms behind (0.43 % slow). The 25.1 dB above lays every piece on its own place and does not count that lost time. Counted the usual way the run reads 11 to 13 dB. A fix is planned, not built.
-- One voice and key 60 only. Each jump holds one sample, so higher keys would come out flat until the pitch is corrected per key.
-- The first piece of a run is cut short.
-- **Nothing of this is shown on the real chip.** It writes the address, exponent and running sum of a sounding voice and stops it with pitch 0. The chip model takes that. The real chip: not tried.
+- **Chords of different keys.** A visit takes 1.7 samples. Voices on different keys end their pieces at different rates, so the visits keep running into each other and pieces start late. Four different keys fall to about loop quality. Repairing late pieces does not fix this (tried). The plan: pieces of the same length in time for every key, and a time slot per voice, so two visits never meet. Not built.
+- **Single samples slip.** The voice stands still for 315 CPU cycles per jump and a sample is 312.5. About 7 times in 7000 pieces it holds two samples and is one sample late from there. Not heard, but one slipped sample throws the plain sample-by-sample match off for the rest of the sound. One run had none: 18.4 dB.
+- **Where the visit lands inside a sample matters.** If a sample ticks over between stopping the voice and writing its new level, that one sample shows the old level. From a real boot that happens on about 6 % of the pieces. The landing place will be different again on the real unit and has to be set there.
+- **Nothing of this is shown on the real chip.** It writes the address, exponent and running sum of a sounding voice, stops it with pitch 0, runs it at up to 4 bytes a sample for one sample, and reads the address and the sub-sample phase back. The chip model takes all of that. The real chip: not tried. The same goes for the interrupt level patches.
 
 ## Not done yet
 
-- **No loops on the real chip**, the late pieces, more than one voice, other keys, exact pieces for the attack with loops for the tail.
+- **No loops on the real chip**, chords of different keys (time slots), exact pieces for the attack with loops for the tail.
 - **The ROM build on a real M-DC1.** The image is ready, the burn is next. Not shown on the real chip: a signal point inside the loop the voice is in, the handler's own looks, the filter rows, the block rule, the real tick and CPU speed.
 - Held notes (looping tables), more than one SAM wave, keys above 72, a table per key zone.
 - A row's filter cutoff does not follow the key.
