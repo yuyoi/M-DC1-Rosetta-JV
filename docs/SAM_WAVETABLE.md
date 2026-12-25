@@ -133,8 +133,55 @@ Every table variant lands at 11.7 to 11.8 dB on the chip model. About 0.8 dB is 
 
 Limits: 2 octaves under the root is the floor (key 24 drops). One SAM sound, on keys up to 72. The table ends, held notes do not loop yet. About 3 to 6 % CPU a voice in this model.
 
+## One visit per step: the direct jump (emulator)
+
+A step used to take two or three handler visits. Now it takes one. The tick puts the signal point a byte or two before the end of the loop the voice is in. When the chip signals, the handler stops the voice (pitch 0), writes the new loop, end, exponent and live address, sets the running sum to 0 and lets it go. The zero-sum rule for loop ends is no longer needed.
+
+Same image, booted from reset, same model as above:
+
+| Test | Before | Direct jump |
+|---|---|---|
+| Key 60, flat patch | 11.7 dB, 6.4 % CPU | 11.4 dB, 3.9 % |
+| 8 keys 60 to 72 | 30 % | 14 % |
+| 8 keys 36 to 48 | 49 % | 16 % |
+| 16 keys 43 to 72 | 53 % | 20 % |
+| Longest wait from signal to handler | 3.1 ms | 0.35 ms |
+
+All runs clean. The sound is the same, the cost is under half.
+
+## No loops: pieces played once (emulator)
+
+JSW asked: "how can we eliminate the loops?" This is the answer. A loop repeats one shape, and a real sound never repeats. So nothing repeats any more.
+
+- A **piece** is 16 bytes of Roland's wave ROM, from any of the 9 banks, played **once**.
+- At the end of a piece the CPU puts the voice on the next piece and **sets the running sum** to where the recording is at that moment.
+- So a piece only has to have the right shape for 16 samples, and no error piles up. The PC picks every piece (all 9 MB tried for each one).
+
+The wave ROMs are not touched. The pieces are Roland's own bytes, the list of where they are sits in the program ROM.
+
+Emulator + chip model, flat 7 cycles per instruction, the seagull, key 60, one voice, flat patch, started by hand (not from a booted image):
+
+| | Loops | Pieces played once |
+|---|---|---|
+| Match, 20 heard bands | 11.5 dB | **25.1 dB** |
+| Match, the wave itself, sample by sample | about 0 dB | **18.6 dB** |
+| CPU per voice | 3.9 % | 13 % |
+| ROM space for the gull (3.6 s) | 6 KB | 56 KB |
+
+6964 pieces, 6964 signals, none dropped. 6622 of 6840 pieces are exact to the sample against the ROM data.
+
+Shorter pieces are closer, and cost more CPU (PC plan, wave match): 8 bytes 31 dB, 16 bytes 19 dB, 24 bytes 14 dB, 32 bytes 11 dB. Accuracy is jumps per second.
+
+**What is not right yet:**
+
+- **Late pieces.** 6 % of the pieces end 1 to 3 samples late, because Roland's own code holds our interrupt up. Over the gull the sound falls 16 ms behind (0.43 % slow). The 25.1 dB above lays every piece on its own place and does not count that lost time. Counted the usual way the run reads 11 to 13 dB. A fix is planned, not built.
+- One voice and key 60 only. Each jump holds one sample, so higher keys would come out flat until the pitch is corrected per key.
+- The first piece of a run is cut short.
+- **Nothing of this is shown on the real chip.** It writes the address, exponent and running sum of a sounding voice and stops it with pitch 0. The chip model takes that. The real chip: not tried.
+
 ## Not done yet
 
+- **No loops on the real chip**, the late pieces, more than one voice, other keys, exact pieces for the attack with loops for the tail.
 - **The ROM build on a real M-DC1.** The image is ready, the burn is next. Not shown on the real chip: a signal point inside the loop the voice is in, the handler's own looks, the filter rows, the block rule, the real tick and CPU speed.
 - Held notes (looping tables), more than one SAM wave, keys above 72, a table per key zone.
 - A row's filter cutoff does not follow the key.
@@ -153,4 +200,4 @@ python tools/sam_wavetable.py 97 145 out.wav
 
 The chip model used for the checks is somebody else's work under a non-commercial licence, so the chip-level tests are not in this repo.
 
-**Who did what:** JSW asked for full polyphony, called it "a really fast wave sequencer and a translation layer" before it existed, and named it. Claude (Anthropic's AI) found the free loops, wrote the search and the firmware hook and ran the checks.
+**Who did what:** JSW asked for full polyphony, called it "a really fast wave sequencer and a translation layer" before it existed, and named it. JSW also asked for the kernel that became the direct jump, and asked how to get rid of the loops. Claude (Anthropic's AI) found the free loops, wrote the search and the firmware hook and ran the checks.

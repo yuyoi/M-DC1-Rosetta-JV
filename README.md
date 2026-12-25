@@ -31,7 +31,7 @@ or builds, share this repo.
 |---|---|
 | New sounds from Roland's own ROM bytes ([jump list](docs/JUMP_LIST.md)) | **real unit**, one voice, firmware paused |
 | Those sounds played from the keys, next to Roland's own notes (`tools/build_keys.py`) | emulator + chip model only. Not burned, not heard on a unit |
-| [Rosetta SAM Artificial Wave Synthesis](docs/SAM_WAVETABLE.md): 28 keys at once on loops the chip plays by itself | **runs on the real unit** from RAM, no burn: one voice plays a seagull out of 299 ROM loops. The chip's own "voice jumped" signal is proven on the real unit too (136 of 136). Rough copy of a sound so far. As the wave of a normal patch, from the keys: works in the emulator, 16 keys at once clean, seagull match 11.5 dB (was 5.2), ROM image ready, burn is next |
+| [Rosetta SAM Artificial Wave Synthesis](docs/SAM_WAVETABLE.md): 28 keys at once on loops the chip plays by itself | **runs on the real unit** from RAM, no burn: one voice plays a seagull out of 299 ROM loops. The chip's own "voice jumped" signal is proven on the real unit too (136 of 136). Rough copy of a sound so far. As the wave of a normal patch, from the keys: works in the emulator, 16 keys at once clean, seagull match 11.5 dB (was 5.2), ROM image ready, burn is next. **New: no loops.** ROM pieces played once with the level set at every jump: seagull match 25 dB against 11.5 with loops, one voice, emulator only, timing still drifts |
 | Our ROM in the IC10 socket, ESP32 talking to it over the MIDI lines | **real unit** |
 | Fast link, 312500 baud both ways (MIDI is 31250) | **real unit**, about 21 KB/s, no damaged block |
 | Copying the 10 MB of wave ROM over MIDI (`tools/dump_waves.py`) | **real unit** |
