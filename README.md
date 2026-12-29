@@ -55,6 +55,10 @@ or builds, share this repo.
 
 JV patches load, but they play the M-DC1's own waves, so they won't sound like the JV.
 
+## Potential mods
+
+- [A Pico 2 as a wave ROM](docs/PICO_WAVE_SLOT.md) on one of the two empty wave ROM footprints: own sounds from RAM, Roland's ROMs stay in. **Idea only, nothing built or measured.**
+
 ## Parts
 
 - ESP32-S3 with 16 MB flash and 8 MB PSRAM (N16R8)
