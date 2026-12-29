@@ -34,7 +34,7 @@ If our code comes too late for a piece, you get a small click. The engine counts
 | Rolls + grain buttons | 1.6 | 0.8 (7 in 915) |
 | Chords + grain buttons | not measured | 0.8 (4 in 530) |
 
-A 30 minute stress run with 10 voices: 78,735 messages, no freeze, no lost MIDI byte, 2.7 late pieces per 100 notes. **Not repeated with 8 voices yet.** Fine mode still has about 5 per 100 in rolls and chords.
+A 30 minute stress run with 8 voices (real unit, silent; wild pads, rolls, chords, bass line, grain buttons): 92,747 messages, 18,718 notes, no freeze, no lost MIDI byte, 0.9 late pieces per 100 notes. The same kind of run with 10 voices gave 2.7. Fine mode still has about 5 per 100 in rolls and chords.
 
 What helped:
 - **Count work, not notes.** A key an octave up needs twice the visits. The cap adds up the speed of every voice.
