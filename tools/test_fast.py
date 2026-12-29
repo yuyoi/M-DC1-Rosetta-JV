@@ -7,7 +7,7 @@ W = lambda a, n: bytes(T.wave(a + i) for i in range(n)); ok = fails = 0
 def check(n, g, info=''):
     global ok, fails; ok += bool(g); fails += not g; print('%s  %s %s' % ('pass' if g else 'FAIL', n, info), flush=True)
 def main():
-    dll = S.build(); d = tempfile.mkdtemp(); r = T.Rig('build/mdc1_backend_be.bin'); r.run(14_500_000); e = S.Esp(dll, r, d); e.run(3000)
+    dll = S.build(); d = tempfile.mkdtemp(); r = T.Rig(os.environ.get('ROMIMG', 'build/mdc1_backend_be.bin')); r.run(14_500_000); e = S.Esp(dll, r, d); e.run(3000)
     ms = lambda: S.C.c_uint32.in_dll(e.d, 'h_ms').value; sci = r.e.sci[0]
     peek = lambda: e.req('/peek', a='F80D', n=2)[1]
     check('ROM says version 2', peek().replace(b' ', b'').lower().startswith(b'a502'), peek()); disp = r.disp()

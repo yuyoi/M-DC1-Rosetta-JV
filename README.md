@@ -5,6 +5,10 @@
 > Today I made a real M-DC1 play a new chord using four-byte fragments of its original wave ROMs. The voice made 18,000 jumps in about 2.25 seconds. The wave ROMs stayed untouched.
 >
 > [How the jump list works, hardware measurements and credits](docs/JUMP_LIST.md)
+>
+> **29 December 2026:** your own sample now plays on the keys, up to 8 voices, built from pieces of Roland's own wave ROM. On the real unit, no extra chip.
+>
+> [Your own sample on the keys](docs/SAMPLES_ON_THE_KEYS.md)
 
 ![Rosetta JV-C: the Roland M-DC1 closed up, colour screen in the display window](docs/unit_closed.jpg)
 
@@ -23,7 +27,7 @@
 **Roland M-DC1 / MDC1 Dance module** mod. New code in the firmware chip and an ESP32-S3 inside the case, so the module gets a
 colour screen, a patch library and sound editing on its own buttons.
 
-> **Work in progress.** The jump-list demonstration used one voice with normal firmware playback paused. Playing such sounds from the keys works in the emulator only so far, see the status. Keep your original chip.
+> **Work in progress.** The status table says what runs on a real unit and what is only tested on the PC. Keep your original chip.
 
 ![Every screen](docs/screens.png)
 
@@ -40,8 +44,12 @@ or builds, share this repo.
 | What | Status |
 |---|---|
 | New sounds from Roland's own ROM bytes ([jump list](docs/JUMP_LIST.md)) | **real unit**, one voice, firmware paused |
-| Those sounds played from the keys, next to Roland's own notes (`tools/build_keys.py`) | emulator + chip model only. Not burned, not heard on a unit |
-| [Rosetta SAM Artificial Wave Synthesis](docs/SAM_WAVETABLE.md): 28 keys at once on loops the chip plays by itself | **runs on the real unit** from RAM, no burn: one voice plays a seagull out of 299 ROM loops. The chip's own "voice jumped" signal is proven on the real unit too (136 of 136). Rough copy of a sound so far. As the wave of a normal patch, from the keys: works in the emulator, 16 keys at once clean, seagull match 11.5 dB (was 5.2), ROM image ready, burn is next. **New: no loops.** ROM pieces played once with the level set at every jump: seagull match 24 dB as played against 11.5 with loops, every key in tune, emulator only. Chords of different keys still fall apart |
+| [Your own sample on the keys](docs/SAMPLES_ON_THE_KEYS.md), 8 voices (28 in a rougher mode), next to Roland's own sounds | **real unit**, under 1 small click per 100 notes in short tests |
+| Grain effects on a sample: stutter, freeze, back, mix | **real unit**, tested over the same socket the phone buttons use |
+| Phone pages: 16 pads (`/pads`), TB-style bass line (`/tb`) | **real unit** |
+| Phone page: parts around you (`/space`) | its messages run on the **real unit**, the page itself not tried on a phone yet |
+| The sample comes back after a power-up | the ESP loads it from its own disk: **real unit**. The patch settings that go with it: not tested with a real power cycle yet |
+| [Rosetta SAM Artificial Wave Synthesis](docs/SAM_WAVETABLE.md), the first form: a seagull as the wave of a normal patch | **real unit**, in the ROM we burned on 25 December |
 | Our ROM in the IC10 socket, ESP32 talking to it over the MIDI lines | **real unit** |
 | Fast link, 312500 baud both ways (MIDI is 31250) | **real unit**, about 21 KB/s, no damaged block |
 | Copying the 10 MB of wave ROM over MIDI (`tools/dump_waves.py`) | **real unit** |
@@ -70,7 +78,7 @@ JV patches load, but they play the M-DC1's own waves, so they won't sound like t
 ## Build
 
 1. Read your own IC10 (AM27C4096, DIP-40), swap the bytes of every 16-bit word and save it as `dumps/mdc1_ic10_be.bin`.
-2. `python tools/build_backend.py` writes `build/mdc1_backend_t48.bin`, ready to burn. It stops if your ROM isn't the version it knows.
+2. `python tools/build_backend.py` writes `build/mdc1_backend_t48.bin`, ready to burn. It stops if your ROM isn't the version it knows. To play your own samples, burn the bigger ROM from [this page](docs/SAMPLES_ON_THE_KEYS.md#try-it) instead.
 3. ESP: install LovyanGFX and arduinoWebSockets, then `firmware/mdc1_panel/build.ps1 -Port COMx`. Hold BOOT the first time.
 4. Later updates go over Wi-Fi at `/update`. `tools/home_wifi.ps1` puts the panel on your house Wi-Fi.
 
@@ -83,4 +91,4 @@ Needs your own dump, LLVM and LovyanGFX.
 - `python tools/esp_sim.py`: ESP and M-DC1 together, page at http://127.0.0.1:8099
 - `python tools/test_screen.py`, `tools/test_library.py`, `tools/test_panel.py`, `tools/test_fast.py`, `tools/test_jumps.py`: the tests
 
-More: [the jump list](docs/JUMP_LIST.md), [Rosetta SAM Artificial Wave Synthesis](docs/SAM_WAVETABLE.md), [what's inside the firmware](docs/FINDINGS.md), [the emulator](docs/EMU_NOTES.md), [third party](THIRD_PARTY.md). MIT licence.
+More: [your own sample on the keys](docs/SAMPLES_ON_THE_KEYS.md), [the jump list](docs/JUMP_LIST.md), [Rosetta SAM Artificial Wave Synthesis](docs/SAM_WAVETABLE.md), [what's inside the firmware](docs/FINDINGS.md), [the emulator](docs/EMU_NOTES.md), [third party](THIRD_PARTY.md). MIT licence.

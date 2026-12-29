@@ -12,6 +12,7 @@
 !/docs/JUMP_LIST.md
 !/docs/SAM_WAVETABLE.md
 !/docs/PICO_WAVE_SLOT.md
+!/docs/SAMPLES_ON_THE_KEYS.md
 !/docs/screens.png
 !/docs/wiring_screen.png
 !/docs/unit.jpg
@@ -24,6 +25,29 @@
 !/firmware/mdc1_panel/
 /firmware/mdc1_panel/build/
 !/tools/
+# the sample engine: only these files, the rest of fx_lab stays private
+!/fx_lab/
+/fx_lab/*
+!/fx_lab/build_chain.py
+!/fx_lab/build_sam.py
+!/fx_lab/loops_fit.py
+!/fx_lab/chain_plan.py
+!/fx_lab/loop_plan.py
+!/fx_lab/grain_plan.py
+!/fx_lab/chain_score.py
+!/fx_lab/live_chainp.py
+!/fx_lab/unit_link.py
+!/fx_lab/make_boot.py
+!/fx_lab/make_r3.py
+!/fx_lab/make_r4.py
+!/fx_lab/make_r5.py
+!/fx_lab/ram_gull.py
+!/fx_lab/late_ab.py
+!/fx_lab/live_release.py
+!/fx_lab/live_load.py
+!/fx_lab/quiet.py
+!/fx_lab/sam_patch.json
+!/fx_lab/gull/
 /tools/ref_*/
 __pycache__/
 *.bin

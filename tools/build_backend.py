@@ -12,6 +12,18 @@ SysEx, manufacturer ID 7D (non-commercial), all data bytes 00-7F. aaaa = 0x88:aa
          block: A5 5A seq {128 bytes} s1 s1 s2 s2   s1 = 16-bit sum of the bytes, s2 = 16-bit sum of the running s1, high byte first.
          The UART goes back to 31250 by itself after nn blocks. Meanwhile (about 4.3 ms per block at bb = 0) every interrupt waits, the panel LEDs are
          dark, and whatever hangs on MIDI IN / OUT hears noise or is not heard. The ESP must be silent until the last block is in, plus 4 ms.
+v3 only (python -I tools/build_backend.py 3 -> build/mdc1_backend3_be.bin / _t48.bin). The v2 messages above stay as they are, so the ESP needs no new firmware:
+  LOAD   F0 7D 04 a3 a2 a1 a0 {hi lo}* F7      any number of bytes into 0x88:aaaa and up, written as they come in. WRS (word, F8D4) = running 16-bit sum of
+         every byte written since it was last cleared (POKE it to 0 first, PEEK it after: one check for a whole load)
+  CALL   F0 7D 09 p1 p0 a3 a2 a1 a0 [v1 v0] F7 PJSR pp:aaaa with R0 = vv, inside the MIDI receive routine (every interrupt waits). The code ends with PRTS, may use
+         R0-R5, must leave FP, SP, BR alone (EP and DP are put back). After it: CALLR (word, F8DA) = its R0, CALLN (F8DC) counts up
+  PEEKX  F0 7D 0A p1 p0 a3 a2 a1 a0 nn F7      like PEEK, any page (ROM, RAM, the sound chip at A0). reply F0 7D 0A {hi lo}*nn F7
+  CHIPR  F0 7D 0B v1 v0 r1 r0 F7               sound chip: select voice vv (7F = leave the selection), read register rr (this also latches it), then
+         read 39 3A 3B.  reply F0 7D 0B {hi lo}*4 F7 = the register's byte, 39, 3A, 3B
+  CHIPW  F0 7D 0C v1 v0 r1 r0 d3 d2 d1 d0 F7   sound chip: select voice vv (7F = leave it), write the word dddd to register rr (high byte to rr)
+  CHIPB  F0 7D 0D v1 v0 r1 r0 d1 d0 F7         the same, one byte
+  MIDI   F0 7D 0E {hi lo}* F7                  every byte pair is handed to Roland's MIDI input as one received byte (notes, controllers, program
+         changes, Roland's own SysEx): the PC plays the unit through the ESP's SysEx door
 Panel takeover = POKE these (see the MAP below):
   HOLD   non-zero = the ESP has the buttons. Counts down about once per 0.24 s, so the ESP must refresh it: if the ESP dies the stock panel returns.
   INJ0/1 while taken over, the buttons the Roland code sees (bit n = button n / 8+n): lets the ESP press the original buttons
@@ -42,9 +54,10 @@ FCNT, FBRR, FBLOCK, STOCK_BRR = BASE + 0x2E, BASE + 0x2F, 128, 9
 KRING = BASE + 0x30                                              # 8 button events
 TXBUF, LEDBUF = BASE + 0x40, BASE + 0xC0                         # 80h bytes, 8 words
 VERSION, MAXN, IDLE, DEB = 2, 0x30, 0xF9, 4                      # IDLE = "nothing pending" mark in the stock byte slot 0x88:233A
+WRP, WRH, WRS, CALLR, CALLN = BASE + 0xD0, BASE + 0xD2, BASE + 0xD4, BASE + 0xDA, BASE + 0xDC      # v3: LOAD pointer, its waiting half byte, its sum; CALL result and count
 
 
-def build():
+def build(ver=2):
     a = h8asm.Asm(CODE_PAGE, CODE_ORG)
     L = a.label
 
@@ -56,7 +69,7 @@ def build():
     L('init_l')
     a.mov_b_r_ind(1, 0, inc=True)
     a.cmp_w_imm(1, BASE + 0x100); a.bcs('init_l')
-    a.mov_b_imm_abs(VER, VERSION); a.mov_b_imm_abs(MAGIC, 0xA5)
+    a.mov_b_imm_abs(VER, max(ver, VERSION)); a.mov_b_imm_abs(MAGIC, 0xA5)
     a.pop(1); a.pop(0)
     a.pjmp(0, 0x5DCE)                                        # the routine the hooked PJSR was calling, it returns to the boot code
 
@@ -75,6 +88,15 @@ def build():
     a.cmp_b_imm(0, 0x7D); a.beq('rx_adv')
     a.clr_b_abs(ST); a.bra('rx_done')
     L('rx_n1')
+    if ver >= 3:                                               # LOAD: after its 5 header bytes every byte is half a data byte
+        a.cmp_b_imm(1, 3); a.bcs('rx_st')
+        a.cmp_b_imm_abs(CMD, 0x0E); a.bne('rx_nfeed')
+        a.bra16('feed')
+        L('rx_nfeed')
+        a.cmp_b_imm(1, 7); a.bcs('rx_st')
+        a.cmp_b_imm_abs(CMD, 4); a.bne('rx_st')
+        a.bra16('load')
+        L('rx_st')
     a.cmp_b_imm(1, 0x0B); a.bcc('rx_done')                   # more than 9 bytes after 7D: ignore the rest
     a.mov_b_r_idx(BASE, 1, 0)                                # @(BASE+ST) = byte
     L('rx_adv')
@@ -98,9 +120,30 @@ def build():
     a.cmp_b_imm(1, 0x0A); a.bne('rx_no')
     a.bra16('wave')
     L('rx_e8')
-    a.cmp_b_imm(2, 8); a.bne('rx_no')
+    a.cmp_b_imm(2, 8); a.bne('rx_e9' if ver >= 3 else 'rx_no')
     a.cmp_b_imm(1, 0x0B); a.bne('rx_no')
     a.bra16('wave')
+    if ver >= 3:
+        L('rx_e9')
+        a.cmp_b_imm(2, 9); a.bne('rx_ea')
+        a.cmp_b_imm(1, 9); a.bcs('rx_no')                    # with or without the value
+        a.bra16('call')
+        L('rx_ea')
+        a.cmp_b_imm(2, 0x0A); a.bne('rx_eb')
+        a.cmp_b_imm(1, 0x0A); a.bne('rx_no')
+        a.bra16('peekx')
+        L('rx_eb')
+        a.cmp_b_imm(2, 0x0B); a.bne('rx_ec')
+        a.cmp_b_imm(1, 7); a.bne('rx_no')
+        a.bra16('chipr')
+        L('rx_ec')
+        a.cmp_b_imm(2, 0x0C); a.bne('rx_ed')
+        a.cmp_b_imm(1, 0x0B); a.bne('rx_no')
+        a.bra16('chipw')
+        L('rx_ed')
+        a.cmp_b_imm(2, 0x0D); a.bne('rx_no')
+        a.cmp_b_imm(1, 9); a.bne('rx_no')
+        a.bra16('chipw')
     L('rx_no')
     a.bra16('rx_done')
 
@@ -177,6 +220,8 @@ def build():
     L('peek_bye')
     a.mov_w_abs_r(0, SAVE0)
     a.bra16('rx_done')
+
+    if ver >= 3: v3(a, addr_to_r2)
 
     # ------------------------------------------------------------ pump (panel timer, about 1100 times a second, BR = 0xFE)
     L('pump')
@@ -385,9 +430,138 @@ def build():
     return a
 
 
+def v3(a, addr_to_r2):
+    """LOAD, CALL, PEEKX and the three sound chip messages. All run inside the MIDI receive routine: nothing can cut in."""
+    L = a.label
+    def byte_to(r, at, tmp):                                 # r = two half bytes at ARG+at, ARG+at+1 (r, tmp: R0-R4 as bytes)
+        a.mov_b_abs_r(r, ARG + at); a.and_b_imm(r, 0x0F)
+        for _ in range(4): a.shll_b(r)
+        a.mov_b_abs_r(tmp, ARG + at + 1); a.and_b_imm(tmp, 0x0F); a.or_b_r_r(r, tmp)
+    push_ep = lambda: a.raw(0xB7, 0x9C)
+    pop_ep = lambda: a.raw(0xC7, 0x8C)
+    def out2(src, tmp):                                      # two half bytes of src to @R3+
+        a.mov_b_r_r(tmp, src)
+        for _ in range(4): a.shlr_b(tmp)
+        a.mov_b_r_ind(3, tmp, inc=True)
+        a.and_b_imm(src, 0x0F); a.mov_b_r_ind(3, src, inc=True)
+    def busy(no):                                            # our send buffer is in use: no reply this time
+        a.tst_b_abs(WFILL); a._br16(0x36, no)
+        a.mov_b_abs_r(1, TXPOS); a.mov_b_abs_r(4, TXLEN); a.cmp_b_r_r(1, 4); a._br16(0x35, no)
+    def head(cmd):
+        a.mov_w_imm(3, TXBUF)
+        for x in (0xF0, 0x7D, cmd): a.mov_b_imm(1, x); a.mov_b_r_ind(3, 1, inc=True)
+    def tail():
+        a.mov_b_imm(1, 0xF7); a.mov_b_r_ind(3, 1, inc=True)
+        a.sub_w_imm(3, TXBUF); a.mov_b_r_abs(TXLEN, 3); a.clr_b_abs(TXPOS)
+
+    # ------------------------------------------------------------ LOAD: R0 = half a byte, R1 = ST (7 first, then 8 = low half, 9 = high half)
+    L('load')
+    a.cmp_b_imm(1, 8); a.beq('load_lo')
+    a.cmp_b_imm(1, 7); a.bne('load_hi')
+    addr_to_r2(); a.mov_w_r_abs(WRP, 2)
+    L('load_hi')
+    a.mov_b_r_r(2, 0)
+    for _ in range(4): a.shll_b(2)
+    a.mov_b_r_abs(WRH, 2); a.mov_b_imm_abs(ST, 8)
+    a.bra16('rx_done')
+    L('load_lo')
+    a.clr_w(2); a.mov_b_r_r(2, 0); a.and_b_imm(2, 0x0F); a.mov_b_abs_r(3, WRH); a.or_b_r_r(2, 3)
+    a.mov_w_abs_r(3, WRP); a.mov_b_r_ind(3, 2, inc=True); a.mov_w_r_abs(WRP, 3)
+    a.mov_w_abs_r(3, WRS); a.add_w_r_r(3, 2); a.mov_w_r_abs(WRS, 3)
+    a.mov_b_imm_abs(ST, 9)
+    a.bra16('rx_done')
+
+    # ------------------------------------------------------------ MIDI: R1 = ST (3 = high half, 4 = low half). The high half is dropped, the whole byte goes on as "received"
+    L('feed')
+    a.cmp_b_imm(1, 4); a.beq('feed_lo')
+    a.mov_b_r_r(2, 0)
+    for _ in range(4): a.shll_b(2)
+    a.mov_b_r_abs(WRH, 2); a.mov_b_imm_abs(ST, 4)
+    a.pjmp(0, 0x0856)                                        # Roland's way out for a byte it does not keep
+    L('feed_lo')
+    a.and_b_imm(0, 0x0F); a.mov_b_abs_r(2, WRH); a.or_b_r_r(0, 2)
+    a.mov_b_imm_abs(ST, 3)
+    a.bra16('rx_done')
+
+    # ------------------------------------------------------------ CALL
+    L('call')
+    a.mov_w_r_abs(SAVE0, 0)
+    byte_to(4, 0, 1)                                         # R4 = page
+    addr_to_r2(2); a.mov_w_r_r(3, 2)                         # R3 = address
+    a.clr_w(2); a.mov_b_r_r(2, 4)                            # R2 = page
+    a.clr_w(0); byte_to(0, 6, 1)                             # R0 = the value
+    push_ep(); a.raw(0xB7, 0x9D)                             # EP, DP
+    a.raw(0x11, 0xCA)                                        # PJSR @R2 (page R2, address R3)
+    a.raw(0xC7, 0x8D); pop_ep()
+    a.mov_w_r_abs(CALLR, 0); a.inc_b_abs(CALLN)
+    a.bra16('x_bye')
+
+    # ------------------------------------------------------------ PEEKX
+    L('peekx')
+    a.mov_w_r_abs(SAVE0, 0)
+    busy('x_bye')
+    byte_to(1, 0, 2)                                         # R1 = page
+    push_ep(); a.raw(0xA1, 0x8C)                             # LDC.B R1,EP
+    addr_to_r2(2); a.mov_w_r_r(5, 2)                         # R5 = address (R4, R5 go through EP)
+    a.mov_b_abs_r(4, ARG + 6)
+    a.cmp_b_imm(4, MAXN + 1); a.bcs('px_n')
+    a.mov_b_imm(4, MAXN)
+    L('px_n')
+    head(0x0A)
+    L('px_loop')
+    a.cmp_b_imm(4, 0); a.beq('px_end')
+    a.mov_b_ind_r(1, 5, inc=True)
+    out2(1, 2)
+    a.sub_b_imm(4, 1)
+    a.bra('px_loop')
+    L('px_end')
+    tail(); pop_ep()
+    L('x_bye')
+    a.mov_w_abs_r(0, SAVE0)
+    a.bra16('rx_done')
+
+    # ------------------------------------------------------------ sound chip: read
+    def select():                                            # R5 = 0 (chip base, EP = A0), R4 = the register, voice selected unless it is 7F
+        a.ldc_ep(0xA0); a.clr_w(5)
+        byte_to(2, 0, 1)
+        a.clr_w(4); byte_to(4, 2, 1)
+        a.cmp_b_imm(2, 0x7F); a.beq('sel%d' % a.size)
+        a.mov_b_r_d8(0x3E, 5, 2)
+        L('sel%d' % (a.size - 5))
+    L('chipr')
+    a.mov_w_r_abs(SAVE0, 0)
+    busy('x_bye')
+    push_ep(); select()
+    a.mov_b_ind_r(0, 4)                                      # the register itself: this read is what latches
+    a.mov_b_d8_r(1, 0x39, 5); a.mov_b_d8_r(2, 0x3A, 5); a.mov_b_d8_r(4, 0x3B, 5)
+    pop_ep()
+    a.mov_w_r_r(5, 1)                                        # R1 is needed for the header
+    head(0x0B)
+    out2(0, 1); a.mov_b_r_r(0, 5); out2(0, 1); out2(2, 1); out2(4, 1)
+    tail()
+    a.bra16('x_bye')
+
+    # ------------------------------------------------------------ sound chip: write a word (0C) or a byte (0D)
+    L('chipw')
+    a.mov_w_r_abs(SAVE0, 0)
+    push_ep(); select()
+    a.cmp_b_imm_abs(CMD, 0x0D); a.beq('cw_b')
+    a.clr_w(0); byte_to(0, 4, 1); a.raw(0xA0, 0x10)          # SWAP: the high byte
+    byte_to(1, 6, 2); a.or_b_r_r(0, 1)
+    a.raw(0xD8 + 4, 0x90)                                    # MOV.W R0,@R4
+    a.bra('cw_x')
+    L('cw_b')
+    byte_to(0, 4, 1)
+    a.mov_b_r_ind(4, 0)
+    L('cw_x')
+    pop_ep()
+    a.bra16('x_bye')
+
+
 def main():
+    v = int(sys.argv[1]) if len(sys.argv) > 1 else 2
     img = bytearray(open(SRC, 'rb').read())
-    a = build()
+    a = build(v)
     code = a.assemble()
     base = CODE_PAGE * 0x10000 + CODE_ORG
     assert all(x == 0xFF for x in img[base:base + len(code)]), 'target area not free'
@@ -400,10 +574,11 @@ def main():
         assert bytes(img[at:at + 4]) == old, 'unexpected bytes at %04X: %s' % (at, bytes(img[at:at + 4]).hex())
         img[at:at + 4] = bytes([0x03 if at == 0x0299 else 0x13, CODE_PAGE, tgt >> 8, tgt & 0xFF])
     os.makedirs(OUT, exist_ok=True)
-    open(os.path.join(OUT, 'mdc1_backend_be.bin'), 'wb').write(img)
+    name = 'mdc1_backend' if v < 3 else 'mdc1_backend%d' % v
+    open(os.path.join(OUT, name + '_be.bin'), 'wb').write(img)
     sw = bytearray(img)
     sw[0::2], sw[1::2] = img[1::2], img[0::2]
-    open(os.path.join(OUT, 'mdc1_backend_t48.bin'), 'wb').write(sw)
+    open(os.path.join(OUT, name + '_t48.bin'), 'wb').write(sw)
     print('code %d bytes at %d:%04X-%04X' % (len(code), CODE_PAGE, CODE_ORG, CODE_ORG + len(code) - 1))
     for k, v in sorted(a.labels.items(), key=lambda x: x[1]): print('  %-10s %04X' % (k, v))
     print()

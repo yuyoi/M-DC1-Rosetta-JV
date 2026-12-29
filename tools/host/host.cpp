@@ -21,7 +21,7 @@ X void h_disk(int left) { host::diskLeft = left; }
 X void h_arg(const char* k, const char* v) { if (!k) { http.args.clear(); http.heads.clear(); } else http.args[k] = v; }
 X void h_head(const char* k, const char* v) { http.heads[k] = v; }
 X int h_req(const char* path, int post, const char* fname, const uint8_t* b, uint32_t n, int cut) {
-  auto i = http.routes.find(path); http.code = 0; http.out.clear(); http.disposition.clear(); if (i == http.routes.end()) return 404; auto& r = i->second;
+  auto i = http.routes.end(); if (post) i = http.routes.find(std::string("POST ") + path); if (i == http.routes.end()) i = http.routes.find(path); if (i == http.routes.end()) i = http.routes.find(std::string("POST ") + path); http.code = 0; http.out.clear(); http.disposition.clear(); if (i == http.routes.end()) return 404; auto& r = i->second;
   if (r.m == HTTP_POST && !post) return 405;
   if (r.up && fname) { auto& u = http.u; u.filename = fname; u.totalSize = u.currentSize = 0; u.status = UPLOAD_FILE_START; r.up();
     for (uint32_t o = 0; o < n; o += sizeof u.buf) { if (cut >= 0 && o >= (uint32_t)cut) { u.status = UPLOAD_FILE_ABORTED; r.up(); return 0; } u.currentSize = min<size_t>(sizeof u.buf, n - o); memcpy(u.buf, b + o, u.currentSize); u.status = UPLOAD_FILE_WRITE; r.up(); u.totalSize += u.currentSize; }

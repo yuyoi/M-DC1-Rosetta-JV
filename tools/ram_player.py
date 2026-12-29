@@ -77,8 +77,8 @@ def listing():
     while pc < CODE + len(code): t, n = d.dis(pc); lab = [k for k, v in a.labels.items() if v == pc]; print('%s%04X  %s' % (lab[0] + ':\n' if lab else '', pc, t)); pc += n
     print(len(code), 'bytes of code')
 def header():
-    _, parts, (at, v) = build(); o = ['// Made by tools/ram_player.py --header. Our own code for the M-DC1\'s RAM, not Roland\'s.', '#pragma once', '#include <stdint.h>', 'namespace player {']
-    for n, k in (('CODE', CODE), ('FRAME', FRAME)): o += ['constexpr uint16_t %s_AT = 0x%04X;' % (n, k), 'static const uint8_t %s[] = {%s};' % (n, ', '.join('0x%02X' % b for b in parts[k]))]
+    import ram_stand; _, parts, (at, v) = build(); parts = {**parts, 'STAND': ram_stand.build()}; o = ['// Made by tools/ram_player.py --header. Our own code for the M-DC1\'s RAM, not Roland\'s.', '#pragma once', '#include <stdint.h>', 'namespace player {']
+    for n, k in (('CODE', CODE), ('FRAME', FRAME), ('STAND', 'STAND')): o += ['constexpr uint16_t %s_AT = 0x%04X;' % (n, CODE if k == 'STAND' else k), 'static const uint8_t %s[] = {%s};' % (n, ', '.join('0x%02X' % b for b in parts[k]))]
     o += ['constexpr uint16_t PAR = 0x%04X, SP_AT = 0x%04X, SP_ASLEEP = 0x%04X; constexpr uint8_t SP_OURS = 0x%02X;' % (PAR, at, SLEEP_SP, v), '}  // namespace player', '']
     open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'firmware', 'mdc1_panel', 'player_code.h'), 'w', newline='\n').write('\n'.join(o))
 if __name__ == '__main__': header() if '--header' in sys.argv else listing()

@@ -9,9 +9,12 @@
 #include "jv.h"
 #include "library.h"
 #include "panel.h"
+#include "boot.h"
 #include "ui.h"
 #include "home.h"
 #include "fwupdate.h"
+#include "tb.h"
+#include "grain.h"
 #include "web.h"
 #include "libweb.h"
 
@@ -22,6 +25,13 @@
 WebServer http(80);
 Phones ws(81);
 static bool apUp = false;
+
+// What a phone page sends over the socket: a MIDI channel message (binary) or a line for the bass line's clock (text). tb.h
+static void fromPhone(uint8_t id, WStype_t type, uint8_t* p, size_t n) {
+  if (type == WStype_DISCONNECTED) ws.basses &= ~(1u << id);
+  else if (type == WStype_BIN) tb::midi(p, n);
+  else if (type == WStype_TEXT) { if (!grain::socket(ws, id, p, n)) tb::socket(ws, id, p, n); }
+}
 
 void setup() {
   Serial.begin(115200);
@@ -35,12 +45,15 @@ void setup() {
   midiio::begin();
   lib::begin();
   panel::begin();
+  boot::begin();
   ui::address = [] { return home::up ? home::address() : WiFi.softAPIP().toString(); };
   ui::begin();
   web::begin();
   libweb::begin();
   fwupdate::begin(http);
   http.begin();
+  tb::begin();
+  ws.onEvent(fromPhone);
   ws.start();
   home::begin();
 }
@@ -50,9 +63,11 @@ void loop() {
   ws.loop();
   midiio::poll();
   panel::poll();
+  boot::poll();
   lib::poll();
   ui::poll();
   web::push();
+  tb::poll(ws);
   home::serial(); home::poll(WiFi.softAPgetStationNum() > 0);
   fwupdate::poll(apUp);
   static uint32_t t = 0;

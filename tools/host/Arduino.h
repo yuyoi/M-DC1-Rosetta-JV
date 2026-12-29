@@ -10,10 +10,14 @@
 #include <algorithm>
 using std::min; using std::max;
 #define PROGMEM
+#define FPSTR(p) String(p)
 #define constrain(x, a, b) ((x) < (a) ? (a) : (x) > (b) ? (b) : (x))
 struct String : std::string {
   using B = std::string; String() {} String(const char* s) : B(s ? s : "") {} String(const B& s) : B(s) {} explicit String(char c) : B(1, c) {}
   String(int v) : B(std::to_string(v)) {} String(unsigned v) : B(std::to_string(v)) {} String(long v) : B(std::to_string(v)) {} String(unsigned long v) : B(std::to_string(v)) {} String(unsigned long long v) : B(std::to_string(v)) {}
+  String(unsigned v, int base) : String((long)v, base) {}
+  String(long v, int base) { char t[24]; snprintf(t, 24, base == 16 ? "%lx" : "%ld", v); assign(t); } String(double v, int d = 2) { char t[32]; snprintf(t, 32, "%.*f", d, v); assign(t); }
+  void replace(const String& a, const String& b) { for (size_t p = 0; (p = find(a, p)) != npos; p += b.size()) B::replace(p, a.size(), b); }
   unsigned length() const { return (unsigned)size(); } int toInt() const { return atoi(c_str()); }
   String substring(int a) const { return substr(min<size_t>(a, size())); } String substring(int a, int b) const { return substr(min<size_t>(a, size()), b > a ? b - a : 0); }
   int indexOf(char c) const { size_t p = find(c); return p == npos ? -1 : (int)p; } int lastIndexOf(char c) const { size_t p = rfind(c); return p == npos ? -1 : (int)p; }
@@ -32,7 +36,7 @@ extern std::string root; extern long diskLeft;                    // diskLeft >=
 inline uint32_t millis() { return h_ms; }
 inline void delay(uint32_t n) { host::wait(n); }
 inline void delayMicroseconds(uint32_t) {} typedef int gpio_num_t; inline int gpio_get_level(gpio_num_t) { return 1; }
-constexpr int SERIAL_8N1 = 0, MALLOC_CAP_SPIRAM = 0, MALLOC_CAP_8BIT = 0;
+constexpr int HEX = 16, SERIAL_8N1 = 0, MALLOC_CAP_SPIRAM = 0, MALLOC_CAP_8BIT = 0;
 inline void* heap_caps_malloc(size_t n, int) { return malloc(n); }
 struct HardwareSerial {
   void setRxBufferSize(int) {} void begin(...) {} void flush() {} void updateBaudRate(uint32_t b) { h_baud = b; } bool setTxInvert(bool) { return true; }

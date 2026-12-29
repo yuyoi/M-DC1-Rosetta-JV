@@ -25,7 +25,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .p i{display:inline-block;width:42px;color:#75808a;font-style:normal;font-variant-numeric:tabular-nums}.p .m{color:#9aa4ac}.p.on{background:#0c2748}.p.on i{color:#1e8cff}
 #none{padding:26px 14px;color:#9aa4ac;text-align:center}dialog{background:#0d1a2b;color:inherit;border:1px solid #234061;border-radius:12px;padding:14px;width:min(320px,90vw)}dialog::backdrop{background:#000a}
 dialog b{display:block;margin-bottom:6px}dialog button{display:block;width:100%;margin-top:8px}</style>
-<header><div><div class=r style=margin:0><h1>Rosetta JV</h1><a href=/lab>lab</a></div>
+<header><div><div class=r style=margin:0><h1>Rosetta JV</h1><a href=/tb>bass line</a>&nbsp; <a href=/pads>pads</a>&nbsp; <a href=/space>space</a>&nbsp; <a href=/lab>lab</a></div>
 <div class=r><select id=bk aria-label=Bank></select><button id=bm>Bank...</button></div>
 <div class=r><input type=search id=q placeholder="Find a patch" aria-label="Find a patch"><select id=pt aria-label=Part style=flex:none;width:auto></select></div>
 <div class=r><button id=sv class=g style=flex:1>Save what's playing</button><button id=pl>Play note</button></div><div id=now role=status></div></div></header>

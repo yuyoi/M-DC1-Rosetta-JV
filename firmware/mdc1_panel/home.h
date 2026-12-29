@@ -79,6 +79,31 @@ static void poll(bool phoneOn) {
   if (!now && !trying && millis() - since > 60000 && !phoneOn) { tried = 0; at = 0; connect(); }
 }
 
+// The same from the web page (/home in web.h): the login is typed there by the owner, or the WPS button is used.
+static void set(int n, const String& name, const String& key) {
+  Preferences p; p.begin("home", false); p.putString(n ? "s1" : "s0", name); p.putString(n ? "p1" : "p0", key); p.end();
+  if (wpsAt) { wpsStop(); wpsAt = 0; }
+  load(); up = false; tried = 0; at = 0; WiFi.disconnect(false); if (any()) connect();
+}
+static void forget() {
+  Preferences p; p.begin("home", false); p.clear(); p.end();
+  if (wpsAt) { wpsStop(); wpsAt = 0; }
+  load(); up = trying = false; WiFi.disconnect(false);
+}
+static String state() {                              // one line, no login in it
+  if (wpsAt) return "waiting for the WPS button on the router";
+  if (up) return String("on ") + WiFi.SSID() + ", " + address() + ", signal " + WiFi.RSSI() + " dBm, channel " + WiFi.channel();
+  if (trying) return String("joining ") + ssid[at];
+  return any() ? String("not joined (") + ssid[at] + ")" : String("no router set");
+}
+static String scan() {                               // what this antenna hears: name, signal, channel. About 2 s, the panel's own network may stutter
+  if (wpsAt || trying) return "busy joining, try again in a moment\n";
+  int n = WiFi.scanNetworks(false, false, false, 120); String s;
+  if (n < 0) return String("scan failed (") + n + ")\n";
+  for (int i = 0; i < n; i++) s += WiFi.SSID(i) + "\t" + WiFi.RSSI(i) + " dBm\tchannel " + WiFi.channel(i) + "\n";
+  WiFi.scanDelete(); return n ? s : String("nothing heard\n");
+}
+
 static void serial() {
   static String line;
   while (Serial.available()) {

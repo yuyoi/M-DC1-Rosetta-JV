@@ -1,7 +1,7 @@
 // The lab side of the web server (the library page at / is libweb.h): a lab page at /lab (log of everything on the MIDI cable, a raw SysEx box, an RQ1 builder, an Identity button),
 // and the same things as plain endpoints so the PC can script them:
 //   POST /sx    body = hex of one whole SysEx (F0 ... F7); ?wait=ms (default 600, max 3000) = how long to collect answers.
-//               Replies with the SysEx messages that came in during the wait, one hex line each.
+//               Replies with the SysEx messages that came in during the wait, one hex line each (also the 7D answers of our own ROM code).
 //   GET  /rq    ?dev=10&model=XX&addr=HEX&size=HEX (3 or 4 bytes each, same width) builds an RQ1, sends it, same reply as /sx.
 //   GET  /id    sends the MIDI Identity Request and says what answered.
 //   GET  /panel  state as JSON; ?on=0|1 = give back / take the buttons; ?k=N&act=M = what button N does; ?tap=N = run it now.
@@ -9,8 +9,10 @@
 //   GET  /wave   ?a=HEX&n=1..127  n blocks of 56 bytes from the wave ROMs, binary (tools/dump_waves.py uses this)
 //        /wave?a=HEX&n=1..127&fast=0..15   n blocks of 128 bytes at 312500 / (fast + 1) baud, needs our ROM version 2
 //   POST /play   a file of samples (31250 a second, made by tools/play.py), header X-Rosetta: 1. Plays it on the M-DC1, answers when it is over (player.h)
+//   GET  /slot   listens on the empty wave ROM slot's select wire (slot.h): ?us=2000 | ?test=1 | ?wave=A00000&n=8 | ?stand=A00000 (0 = stop). tools/listen_slot.py asks all of it
 //   GET  /screen.bmp  what is on the colour screen now
 //   GET  /log   the last messages, text.     GET /stat   counters.
+//   GET  /scan  what the antenna hears: name, signal in dBm, channel (2 s).   /home = page to join the house router (name + password typed there, or WPS), state in /stat.
 // Sending is always a message YOU asked for. Nothing here probes the M-DC1 by itself.
 #pragma once
 #include <WebServer.h>
@@ -18,13 +20,33 @@
 #include "jv.h"
 #include "phones.h"
 #include "panel.h"
+#include "boot.h"
 #include "ui.h"
 #include "player.h"
+#include "slot.h"
+#include "home.h"
+#include "tb.h"
+#include "pages.h"
 
 extern WebServer http;
 extern Phones ws;
 
 namespace web {
+static uint8_t* bootBuf = nullptr; static uint32_t bootLen = 0; static bool bootBad = false;   // a boot list on its way in
+static const char HOME[] PROGMEM = R"MDC1(<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Rosetta JV: home Wi-Fi</title>
+<style>body{background:#06101f;color:#cfe6ff;font:17px/1.5 system-ui,sans-serif;max-width:30em;margin:1.2em auto;padding:0 1em}
+h1{font-size:1.25em;color:#4db2ff}input,button{font:inherit;width:100%;box-sizing:border-box;margin:.3em 0;padding:.6em;border-radius:6px;border:1px solid #2a8cff;background:#0b1d36;color:#fff}
+button{background:#2a8cff;border:0;font-weight:600}button.q{background:#0b1d36;border:1px solid #2a8cff}pre{background:#0b1d36;padding:.6em;border-radius:6px;white-space:pre-wrap}a{color:#4db2ff}</style>
+<h1>Home Wi-Fi</h1><p>Now: <b>__STATE__</b></p>
+<form method=post action=/home><input type=hidden name=do value=join>
+<input name=name placeholder="Router name" maxlength=32 autocapitalize=off autocorrect=off required>
+<input name=key type=password placeholder="Router password" maxlength=64>
+<button>Join this router</button></form>
+<form method=post action=/home><input type=hidden name=do value=wps><button class=q>Join with the router's WPS button</button></form>
+<form method=post action=/home><input type=hidden name=do value=forget><button class=q>Forget the router</button></form>
+<p><button class=q onclick="s.textContent='listening, 2 s';fetch('/scan').then(r=>r.text()).then(t=>s.textContent=t)">What does the antenna hear?</button></p><pre id=s></pre>
+<p>2.4 GHz routers only. The password stays in this box, it is never shown again. <a href=/>Back</a> <a href=/home>Refresh</a></p></html>)MDC1";
 static const char PAGE[] PROGMEM = R"MDC1(<!doctype html><html lang=en><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1"><title>MDC1 lab</title>
 <style>body{margin:0;padding:14px;background:#07101c;color:#e6e8ea;font:15px system-ui,sans-serif;max-width:720px}
@@ -68,13 +90,17 @@ static bool hexArg(const String& a, uint8_t* out, int& n, int room) {
   return true;
 }
 static void begin() {
+  http.on("/tb", [] { http.send_P(200, "text/html", pages::TB); });          // the TB-style bass line (web_src/page_tb.html, clock + knobs in tb.h)
+  http.on("/pads", [] { http.send_P(200, "text/html", pages::PADS); });      // 16 pads on a part (web_src/page_pads.html)
+  http.on("/space", [] { http.send_P(200, "text/html", pages::SPACE); });    // the parts around you (web_src/page_space.html)
   http.on("/lab", [] { http.sendHeader("Cache-Control", "no-store"); http.send_P(200, "text/html", PAGE); });
   http.on("/sx", HTTP_POST, [] {
     static uint8_t buf[8192]; int n = midiio::unhex(http.arg("plain"), buf, sizeof buf);
     if (n < 0) { http.send(400, "text/plain", "That is not hex"); return; }
     const char* why = midiio::checkSx(buf, n); if (why) { http.send(400, "text/plain", why); return; }
     uint32_t from = midiio::seq, w = constrain(http.hasArg("wait") ? http.arg("wait").toInt() : 600, 0, 3000);
-    midiio::send(buf, n); from = midiio::seq; http.send(200, "text/plain", collect(from, w));
+    midiio::back = ""; midiio::grab = true; midiio::send(buf, n); from = midiio::seq; String got = collect(from, w); midiio::grab = false;
+    http.send(200, "text/plain", got + midiio::back); midiio::back = "";
   });
   http.on("/rq", [] {
     uint8_t dev[1], model[1], addr[4], size[4], out[32]; int nd, nm, na, ns;
@@ -135,6 +161,15 @@ static void begin() {
     else if (u.status == UPLOAD_FILE_WRITE && player::ours) player::add(u.buf, u.currentSize);
     else if (u.status == UPLOAD_FILE_ABORTED) player::len = 0;
   });
+  http.on("/slot", [] {
+    if (http.hasArg("stand") || http.hasArg("wave")) {
+      bool st = http.hasArg("stand"); long a = strtol(http.arg(st ? "stand" : "wave").c_str(), nullptr, 16); int n = http.hasArg("n") ? http.arg("n").toInt() : 8;
+      if (a < 0 || a > 0xFFFFFF || n < 1 || n > 32) { http.send(400, "text/plain", "address = 0-FFFFFF, n = 1-32"); return; }
+      if (st) { const char* why = slot::stand(a >> 20); http.send(why ? 504 : 200, "text/plain", why ? why : a ? "standing" : "stopped"); return; }
+      int c = 0; bool ok = slot::whileReading(a, n, c); http.send(ok ? 200 : 504, "text/plain", ok ? String(c) : String("The M-DC1 did not answer")); return;
+    }
+    http.send(200, "text/plain", slot::listen(http.hasArg("us") ? constrain((int)http.arg("us").toInt(), 50, 5000) : 2000, http.arg("test") == "1"));
+  });
   http.on("/screen.bmp", [] {                                     // 16-bit BMP, top row first
     if (!ui::ready) { http.send(503, "text/plain", "No screen"); return; }
     constexpr uint32_t N = ui::W * ui::H * 2; uint8_t h[66] = {'B', 'M'}; auto put = [&](int o, uint32_t v) { for (int i = 0; i < 4; i++) h[o + i] = v >> 8 * i; };
@@ -148,10 +183,37 @@ static void begin() {
     for (uint32_t i = first; i < midiio::seq; i++) { const midiio::Entry& e = midiio::ring[i % midiio::RING]; s += String(e.ms) + (e.dir == 'i' ? " < " : " > ") + e.hex + "\n"; }
     http.send(200, "text/plain", s);
   });
+  http.on("/scan", [] { http.sendHeader("Cache-Control", "no-store"); http.send(200, "text/plain", home::scan()); });
+  http.on("/home", HTTP_GET, [] {
+    String p = FPSTR(HOME); p.replace("__STATE__", home::state());
+    http.sendHeader("Cache-Control", "no-store"); http.send(200, "text/html", p);
+  });
+  http.on("/home", HTTP_POST, [] {
+    String what = http.arg("do"), name = http.arg("name"), key = http.arg("key");
+    if (what == "join" && (!name.length() || name.length() > 32 || key.length() > 64)) { http.send(400, "text/plain", "Name 1 to 32 letters, password up to 64"); return; }
+    http.sendHeader("Location", "/home"); http.send(303, "text/plain", "ok"); delay(150);
+    if (what == "wps") home::wps(); else if (what == "forget") home::forget(); else if (what == "join") home::set(0, name, key);
+  });
+  // The boot list (boot.h): GET = what happened, ?run=1 sends it now if the RAM differs, ?run=2 sends it anyway, ?forget=1 removes it. POST = a new list, stored and then run.
+  http.on("/boot", HTTP_GET, [] {
+    if (http.hasArg("forget")) boot::forget(); else if (http.hasArg("run")) boot::run(http.arg("run").toInt() == 2);
+    http.sendHeader("Cache-Control", "no-store"); http.send(200, "text/plain", String("list ") + boot::len + " bytes: " + boot::last);
+  });
+  http.on("/boot", HTTP_POST, [] {
+    if (http.header("X-Rosetta") != "1") { http.send(403, "text/plain", "Not from one of our own pages"); return; }
+    if (bootBad || !bootLen) { http.send(400, "text/plain", bootBad ? "Too long" : "No list came in"); return; }
+    if (const char* why = boot::store(bootBuf, bootLen)) { http.send(400, "text/plain", why); return; }
+    boot::run(); http.send(200, "text/plain", String("list ") + boot::len + " bytes: " + boot::last);
+  }, [] {
+    HTTPUpload& u = http.upload();
+    if (u.status == UPLOAD_FILE_START) { bootLen = 0; bootBad = http.header("X-Rosetta") != "1"; if (!bootBuf) bootBuf = (uint8_t*)heap_caps_malloc(boot::MAXLEN, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); if (!bootBuf) bootBad = true; }
+    else if (u.status == UPLOAD_FILE_WRITE && !bootBad) { if (bootLen + u.currentSize > boot::MAXLEN) bootBad = true; else { memcpy(bootBuf + bootLen, u.buf, u.currentSize); bootLen += u.currentSize; } }
+    else if (u.status == UPLOAD_FILE_ABORTED) bootLen = 0;
+  });
   http.on("/stat", [] {
     int up = 0; for (int i = 0; i < 1000; i++) { up += gpio_get_level((gpio_num_t)PIN_MIDI_RX); delayMicroseconds(40); }   // the wire from the M-DC1: idle MIDI = high, loose = low (the 2k)
     http.send(200, "text/plain", String("in ") + midiio::nIn + " B, out " + midiio::nOut + " B, sense " + midiio::nSense + ", sysex cut short " + midiio::nCut +
-                                    ", overflow " + midiio::nOver + ", logged " + midiio::seq + ", heap " + ESP.getFreeHeap() / 1024 + " KB, wire high " + up / 10 + "%, rom " + panel::version + ", fast ok " + panel::fastOk + " bad " + panel::fastBad);
+                                    ", overflow " + midiio::nOver + ", logged " + midiio::seq + ", heap " + ESP.getFreeHeap() / 1024 + " KB, wire high " + up / 10 + "%, rom " + panel::version + ", fast ok " + panel::fastOk + " bad " + panel::fastBad + ", boot " + boot::last + ", home " + home::state() + ", phones " + WiFi.softAPgetStationNum() + ", from pages: notes " + tb::nNotes + " knobs " + tb::nKnobs + " refused " + tb::nBad + ", bass line " + (tb::run ? "runs" : "stopped") + ", latest note " + String((double)tb::lateMax / 1000.0, 1) + " ms, over 3 ms late: " + tb::lateN);
   });
 }
 static void push() {                                              // new log entries to every open page

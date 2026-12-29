@@ -2,7 +2,7 @@
 
 **SAM = Small Audio Model.** Named by JSW (JunkSmith Wizard / [yuyoi](https://github.com/yuyoi)) on 23 December 2026. First called the SAM Wavetable technique, because the chip ends up playing a wavetable that a small model picked.
 
-**Status:** one voice plays a seagull on the **real unit** from RAM, no burn. As the wave of a normal patch, played from the keys, 16 at once: **works in the emulator** (a CPU emulator of the M-DC1 running our ROM, wired to a software model of the sound chip), ROM image ready, not burned yet.
+**Status (29 December 2026):** runs on the **real unit**. The engine is burned, and it has grown into [your own sample on the keys](SAMPLES_ON_THE_KEYS.md): 8 voices, no loops. This page is how it started, and its results are from before the burn: mostly emulator.
 
 ## The idea
 

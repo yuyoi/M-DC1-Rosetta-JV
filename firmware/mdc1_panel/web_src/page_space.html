@@ -1,0 +1,174 @@
+<!doctype html><html lang=en><meta charset=utf-8>
+<!-- The page /space of the Rosetta JV (Roland M-DC1): you in the middle of a circle, the unit's 8 parts (MIDI channels 1-8) around you.
+ Drag them; each call is a note, and right before it the page sends CC 10 (pan) and CC 7 (volume) on that part's channel. Distance = velocity
+ and volume. REC + drag = that part walks the same way again and again; four scenes are kept on the phone. Timing runs on the phone.
+ MIDI goes out as 3 bytes over the socket on port 81; the room (the unit's reverb) goes out as Roland DT1 SysEx through POST /sx. -->
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name=theme-color content="#1b1d21"><title>Rosetta JV space</title>
+<style>*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;padding:12px 12px 60px;background:#1b1d21;color:#f2f4f6;font:500 15px/1.35 "Helvetica Neue",Arial,sans-serif;max-width:560px}
+header{display:flex;align-items:baseline;gap:12px;border-bottom:1px solid #fff;margin-bottom:8px}
+h1{font-size:20px;margin:0;letter-spacing:2px;font-style:italic}header b{font-size:15px;letter-spacing:5px;color:#2A8CFF}
+header a{margin-left:auto;padding:10px 0;color:#d5dade;letter-spacing:1px}
+fieldset{border:1px solid #fff;border-radius:3px;margin:0 0 10px;padding:4px 10px 10px;min-width:0}
+legend{padding:0 6px;font-size:12px;font-weight:700;letter-spacing:2px;color:#fff}
+button,select{font:inherit;font-weight:700;color:inherit;border:1px solid #747b83;border-radius:3px;background:#272a2f;padding:10px 6px;min-height:46px;letter-spacing:.5px}
+select{width:100%}button.l{background:#2A8CFF;border-color:#2A8CFF;color:#030b16}button.rec.l{background:#e0483a;border-color:#e0483a;color:#fff}button:disabled{opacity:.4}
+button:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.row{display:grid;gap:6px;margin-bottom:8px}.r8{grid-template-columns:repeat(8,1fr);gap:4px;margin:0}.r4{grid-template-columns:repeat(4,1fr)}.r3{grid-template-columns:repeat(3,1fr)}.r2{grid-template-columns:1fr 1fr}
+#pb button{font-size:24px;line-height:1.1;padding:4px 0;opacity:.5}#pb button.o{opacity:1;box-shadow:inset 0 -3px 0 currentColor}#pb button.s{border-color:#fff;background:#3b4047}
+#pb small{display:block;font-size:10px;letter-spacing:.5px;color:#d5dade}
+#sp{display:block;width:100%;aspect-ratio:1;border-radius:50%;touch-action:none;background:radial-gradient(circle,#0d2440 0,#081627 62%,#050c16 100%);margin:4px 0 10px}
+.f{display:grid;grid-template-columns:86px 1fr 58px;gap:8px;align-items:center;min-height:40px;font-variant:small-caps;letter-spacing:.5px}
+.f output{text-align:right;font-variant:normal;color:#2A8CFF;font-weight:700}input[type=range]{width:100%;accent-color:#2A8CFF}
+#say{color:#c3c9cf;min-height:22px;margin:4px 0 8px}#say.bad{color:#ff9b8a}p small{color:#c3c9cf;font-size:13px}
+</style>
+<header><h1>ROSETTA JV</h1><b>SPACE</b><a href="/">&lsaquo; back</a></header>
+<p id=say role=status>Not connected yet.</p>
+<fieldset><legend>PARTS</legend><div class="row r8" id=pb role=group aria-label="The eight parts"></div></fieldset>
+<canvas id=sp width=600 height=600 aria-label="You in the middle, the eight parts around you. Up is in front of you."></canvas>
+<div class="row r3"><button id=go aria-pressed=false>PLAY</button><button id=rec class=rec aria-pressed=false>REC PATH</button><button id=hush>ALL QUIET</button></div>
+<div class=f><span>Busy</span><input type=range id=bz min=10 max=300 aria-label="How busy all the parts are"><output id=bzo></output></div>
+<fieldset><legend id=et>PART 1</legend>
+ <div class=f><span>Note</span><input type=range id=en min=0 max=127 aria-label="Its note"><output id=eno></output></div>
+ <div class=f><span>Every</span><input type=range id=eev min=5 max=400 step=5 aria-label="How often it calls"><output id=eevo></output></div>
+ <div class=f><span>Random</span><input type=range id=ern min=0 max=100 aria-label="How uneven its timing is"><output id=erno></output></div>
+ <div class=f><span>Length</span><input type=range id=eln min=1 max=150 aria-label="How long a note lasts"><output id=elno></output></div>
+ <div class=f><span>Vel far</span><input type=range id=elo min=1 max=127 aria-label="Velocity at the edge of the circle"><output id=eloo></output></div>
+ <div class=f><span>Vel near</span><input type=range id=ehi min=1 max=127 aria-label="Velocity in the middle"><output id=ehio></output></div>
+ <div class="row r4" style="margin:6px 0 0"><button id=eon aria-pressed=false>ON</button><button id=ew aria-pressed=false>WANDER</button><button id=ec>STOP PATH</button><button id=ek>CALL NOW</button></div></fieldset>
+<fieldset><legend>ROOM</legend>
+ <div class=f><span>Type</span><select id=rt aria-label="Reverb type"></select><span></span></div>
+ <div class=f><span>Level</span><input type=range id=rl min=0 max=127 aria-label="Reverb level"><output id=rlo></output></div>
+ <div class=f><span>Time</span><input type=range id=rm min=0 max=127 aria-label="Reverb time"><output id=rmo></output></div></fieldset>
+<fieldset><legend>SCENES</legend><div class="row r4" id=sc role=group aria-label=Scenes></div>
+ <div class="row r2" style="margin:0"><button id=sv>SAVE TO SCENE</button><button id=help>HOW</button></div></fieldset>
+<p><small>The unit's eight parts stand around you, part 1 to 8, each on the MIDI channel it listens to (the unit works that out). A part that is ON plays its NOTE now and then: EVERY is the time between two notes,
+RANDOM makes that time uneven, LENGTH is how long a note lasts, BUSY speeds all parts up or slows them down. Left and right on the circle is left and right in the sound.
+Near the middle a part is loud and plays VEL NEAR, at the edge it is quiet and plays VEL FAR. Up is in front of you; behind you is only a bit quieter, stereo can't do more
+(headphones help). A note that still sounds follows its part as it moves. It plays while this page is open and the phone is awake.<br>
+ROOM sets the unit's reverb for everything it plays, and stays after you leave. Nothing is sent to the reverb before you touch ROOM or load a scene that has one.
+STOP and ALL QUIET put pan in the middle and volume at full on the parts.</small></p>
+<script>
+const $=i=>document.getElementById(i),R=Math.random,cl=(v,a,b)=>Math.max(a,Math.min(b,v)),
+ keep=(k,v)=>{try{if(v===undefined)return localStorage['jv_'+k];localStorage['jv_'+k]=v}catch(e){}},
+ json=k=>{try{return JSON.parse(keep(k)||'null')}catch(e){return null}},
+ lit=(id,v)=>{$(id).classList.toggle('l',!!v);$(id).setAttribute('aria-pressed',!!v)};
+function say(t,bad){$('say').textContent=t;$('say').classList.toggle('bad',!!bad)}
+// ---- the unit's socket: MIDI bytes as they are, 3 at a time
+let ws,up=0,playing=0;
+(function go(){if(!location.hostname)return say('Opened as a file: there is no unit to play.',1);
+ try{ws=new WebSocket('ws://'+location.hostname+':81/');ws.binaryType='arraybuffer';ws.onopen=()=>{up=1;say(playing?'Connected. Playing.':'Connected. Press PLAY.')};
+  ws.onclose=()=>{up=0;say('Not connected to the unit. Trying again.',1);setTimeout(go,1500)}}catch(e){}})();
+const tx=(a,b,c)=>{if(ws&&ws.readyState==1)ws.send(new Uint8Array([a,b,c]))};
+// ---- the 8 parts. Part i (0-7) plays on MIDI channel i+1. n = note, ev = time between calls (1/10 s), rn = how uneven that is (%),
+// ln = note length (1/10 s), lo/hi = velocity at the edge / in the middle, x y = where it stands (-1..1, up = front), path = [[ms,x,y]...]
+const COL=['#2A8CFF','#34D5C4','#6FE06A','#E9D54A','#FF9D3C','#FF6161','#EC6FD9','#AB8FFF'],
+ DEF=[[36,200,30,80,50,100,0,-.3],[48,140,35,60,45,100,-.45,-.4],[55,90,45,40,45,105,.5,-.35],[60,70,50,25,40,105,-.75,.1],
+  [63,80,50,20,40,105,.75,.05],[67,60,60,15,40,110,-.4,.55],[72,110,70,12,35,110,.4,.6],[75,160,80,10,35,110,0,-.8]]
+  .map(([n,ev,rn,ln,lo,hi,x,y])=>({n,ev,rn,ln,lo,hi,x,y,on:1,w:0,path:null})),
+ KEYS=['n','ev','rn','ln','lo','hi','x','y','on','w','path'],
+ fresh=s=>DEF.map((d,i)=>({...d,...(Array.isArray(s)&&s[i]&&typeof s[i]=='object'?s[i]:{}),t0:0,next:0})),
+ slim=()=>A.map(a=>{const o={};for(const k of KEYS)o[k]=a[k];return o}),save=()=>keep('space',JSON.stringify(slim()));
+let A=fresh(json('space')),sel=0,on=0,drag=null,busy=cl(+keep('busy')||100,10,300);
+const cv=$('sp'),g=cv.getContext('2d'),W=600,C=300,RAD=280,BL='42,140,255';
+const xy=e=>{const r=cv.getBoundingClientRect();return[((e.clientX-r.left)/r.width*W-C)/RAD,((e.clientY-r.top)/r.height*W-C)/RAD]};
+const clamp=(x,y)=>{const d=Math.hypot(x,y);return d>1?[x/d,y/d]:[x,y]};
+// where it is now: its path, if it has one, else where it stands
+function at(a,t){if(!a.path||a.path.length<2)return[a.x,a.y];const L=a.path[a.path.length-1][0],u=((t-a.t0)%L+L)%L;let i=1;while(i<a.path.length-1&&a.path[i][0]<u)i++;
+ const p=a.path[i-1],q=a.path[i],k=q[0]>p[0]?(u-p[0])/(q[0]-p[0]):0;return[p[1]+(q[1]-p[1])*k,p[2]+(q[2]-p[2])*k]}
+// ---- sound: left/right -> CC 10; distance -> CC 7 and velocity; behind -> a bit quieter (CC 7 and velocity only)
+const panOf=x=>cl(Math.round(64+63*x),0,127),
+ volOf=(x,y)=>{const d=Math.min(1,Math.hypot(x,y));return cl(Math.round(127*(1-.55*d)*(y>0?1-.15*y:1)),0,127)},
+ velOf=(a,x,y)=>{const d=Math.min(1,Math.hypot(x,y)),lo=Math.min(a.lo,a.hi),hi=Math.max(a.lo,a.hi);return cl(Math.round((lo+(hi-lo)*(1-d))*(y>0?1-.2*y:1)),1,127)};
+function off(a,i){if(a.cur===undefined)return;tx(0x80|i,a.cur,0);clearTimeout(a.ot);a.cur=undefined}
+// a call: pan and volume right before the note on that part's channel. One note per part at a time.
+function fire(a){const i=A.indexOf(a);if(i<0)return;const now=performance.now(),[x,y]=at(a,now),n=cl(a.n|0,0,127);off(a,i);
+ a.sp=panOf(x);a.sv=volOf(x,y);tx(0xB0|i,10,a.sp);tx(0xB0|i,7,a.sv);tx(0x90|i,n,velOf(a,x,y));a.cur=n;a.lit=now;a.tch=1;
+ a.ot=setTimeout(()=>off(a,i),Math.max(1,a.ln)*100)}
+// a note that still sounds follows its part: the unit moves a held voice with the live pan and volume
+function follow(a,i,now){const[x,y]=at(a,now),p=panOf(x),v=volOf(x,y);if(p!=a.sp){tx(0xB0|i,10,p);a.sp=p}if(Math.abs(v-a.sv)>=2){tx(0xB0|i,7,v);a.sv=v}}
+let mt=0;
+function tick(){const now=performance.now(),slow=now-mt>=50;if(slow)mt=now;
+ A.forEach((a,i)=>{if(slow&&a.cur!==undefined)follow(a,i,now);if(!playing||!a.on)return;
+  if(a.w&&!a.path&&(!drag||drag.a!==a)){a.dx=(a.dx||0)*.98+(R()-.5)*.0016;a.dy=(a.dy||0)*.98+(R()-.5)*.0016;[a.x,a.y]=clamp(a.x+a.dx,a.y+a.dy)}
+  if(!a.next)a.next=now+300+R()*Math.min(a.ev*100,6000)*100/busy;
+  if(now>=a.next){fire(a);a.next=now+Math.max(150,a.ev*100*(1+(R()*2-1)*a.rn/125)*100/busy)}});
+ draw(now);requestAnimationFrame(tick)}
+// ---- the picture: a blue radar, you in the middle (seen from above, nose to the front)
+function me(){g.save();g.translate(C,C);g.scale(1.4,1.4);g.lineWidth=2;g.strokeStyle='#fff';g.fillStyle='#0d2440';
+ g.beginPath();g.ellipse(0,14,46,17,0,0,7);g.fill();g.stroke();
+ for(const s of[-1,1]){g.beginPath();g.ellipse(s*22,0,5,9,0,0,7);g.fill();g.stroke()}
+ g.fillStyle='#14335c';g.beginPath();g.ellipse(0,0,19,22,0,0,7);g.fill();g.stroke();
+ g.beginPath();g.moveTo(-6,-20);g.lineTo(0,-30);g.lineTo(6,-20);g.stroke();g.restore()}
+function draw(now){g.clearRect(0,0,W,W);g.lineWidth=2;g.textAlign='center';
+ for(const r of[1/3,2/3,1]){g.strokeStyle='rgba('+BL+','+(r==1?.9:.4)+')';g.beginPath();g.arc(C,C,RAD*r,0,7);g.stroke()}
+ g.strokeStyle='rgba('+BL+',.3)';g.beginPath();g.moveTo(C-RAD,C);g.lineTo(C+RAD,C);g.moveTo(C,C-RAD);g.lineTo(C,C+RAD);
+ for(let k=0;k<24;k++){const c=Math.cos(k*Math.PI/12),s=Math.sin(k*Math.PI/12),r=RAD-(k%2?8:16);g.moveTo(C+c*r,C+s*r);g.lineTo(C+c*RAD,C+s*RAD)}g.stroke();
+ if(playing){const t=now/4000*6.2832;g.fillStyle='rgba('+BL+',.1)';g.beginPath();g.moveTo(C,C);g.arc(C,C,RAD,t-.6,t);g.fill();
+  g.strokeStyle='rgba('+BL+',.7)';g.beginPath();g.moveTo(C,C);g.lineTo(C+Math.cos(t)*RAD,C+Math.sin(t)*RAD);g.stroke()}
+ g.fillStyle='rgba('+BL+',.85)';g.font='600 18px sans-serif';g.fillText('FRONT',C,46);g.fillText('L',42,C-8);g.fillText('R',W-42,C-8);g.fillText('BEHIND',C,W-32);
+ me();
+ A.forEach((a,i)=>{const[x,y]=at(a,now),px=C+x*RAD,py=C+y*RAD,dim=a.on?1:.35;g.strokeStyle=g.fillStyle=COL[i];
+  if(a.path){g.globalAlpha=dim*.4;g.lineWidth=3;g.beginPath();a.path.forEach(([,u,v],j)=>j?g.lineTo(C+u*RAD,C+v*RAD):g.moveTo(C+u*RAD,C+v*RAD));g.stroke()}
+  const fl=Math.max(0,1-(now-(a.lit||0))/250);if(fl||a.cur!==undefined){g.globalAlpha=.25+fl*.35;g.beginPath();g.arc(px,py,36+fl*10,0,7);g.fill()}
+  g.globalAlpha=dim;g.fillStyle='#07121f';g.lineWidth=3;g.beginPath();g.arc(px,py,27,0,7);g.fill();g.stroke();
+  g.fillStyle=COL[i];g.font='700 40px sans-serif';g.fillText(i+1,px,py+14);g.globalAlpha=1;
+  if(i==sel){g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(px,py,33,0,7);g.stroke()}});
+ if(drag&&drag.rec){g.fillStyle='#e0483a';g.beginPath();g.arc(W-30,30,12,0,7);g.fill()}}
+// ---- touch: tap a part to pick it, drag to move it (REC: the way you drag is its path)
+cv.onpointerdown=e=>{const[x,y]=xy(e),now=performance.now();let hit=-1,best=.14;A.forEach((a,i)=>{const[u,v]=at(a,now),d=Math.hypot(u-x,v-y)-(i==sel?.03:0);if(d<best){best=d;hit=i}});
+ if(hit<0)return;sel=hit;const a=A[hit],[u,v]=at(a,now);cv.setPointerCapture(e.pointerId);drag={a,id:e.pointerId,rec:on,t0:now,old:a.path,mv:0,pts:[[0,u,v]]};
+ if(on){a.x=u;a.y=v;a.path=null}editor()};
+cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id)return;const a=drag.a,p=drag.pts,[x,y]=clamp(...xy(e)),t=performance.now()-drag.t0;
+ if(!drag.mv&&Math.hypot(x-p[0][1],y-p[0][2])<.03)return;drag.mv=1;a.path=null;a.x=x;a.y=y;
+ if(drag.rec&&t-p[p.length-1][0]>=30)p.push([Math.round(t),Math.round(x*1e3)/1e3,Math.round(y*1e3)/1e3])};
+cv.onpointerup=cv.onpointercancel=e=>{if(!drag||e.pointerId!==drag.id)return;const d=drag,p=d.pts;drag=null;
+ if(d.rec){if(p.length>4&&p[p.length-1][0]>400){p.push([p[p.length-1][0]+300,p[0][1],p[0][2]]);d.a.path=p;d.a.t0=performance.now();say('Path kept: it walks that way again and again. REC again for another part.')}
+  else d.a.path=d.old}save();editor()};
+// ---- the parts' buttons and the editor of the chosen part
+const NN=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'],name=n=>NN[n%12]+(Math.floor(n/12)-1),sec=v=>v/10+' s',
+ F=[['en','n',name],['eev','ev',sec],['ern','rn',v=>v+'%'],['eln','ln',sec],['elo','lo',String],['ehi','hi',String]];
+const PB=COL.map((c,i)=>{const b=document.createElement('button');b.style.color=c;b.innerHTML=(i+1)+'<small>PART</small>';b.setAttribute('aria-label','Part '+(i+1));
+ b.onclick=()=>{sel=i;editor();say('PART '+(i+1)+'.')};$('pb').appendChild(b);return b});
+function editor(){const a=A[sel];$('et').textContent='PART '+(sel+1)+(a.path?' (walks its path)':'');$('et').style.color=COL[sel];
+ F.forEach(([id,f,fmt])=>{$(id).value=a[f];$(id+'o').value=fmt(a[f])});lit('eon',a.on);$('eon').textContent=a.on?'ON':'OFF';lit('ew',a.w);$('ec').disabled=!a.path;
+ PB.forEach((b,i)=>{b.classList.toggle('s',i==sel);b.classList.toggle('o',!!A[i].on)})}
+F.forEach(([id,f,fmt])=>$(id).oninput=()=>{const a=A[sel];a[f]=+$(id).value;$(id+'o').value=fmt(a[f]);if(f=='ev')a.next=0;save()});
+$('eon').onclick=()=>{const a=A[sel];a.on=a.on?0:1;a.next=0;if(!a.on)off(a,sel);save();editor()};
+$('ew').onclick=()=>{const a=A[sel];a.w=a.w?0:1;save();editor()};
+$('ec').onclick=()=>{const a=A[sel];[a.x,a.y]=at(a,performance.now());a.path=null;save();editor()};
+$('ek').onclick=()=>{fire(A[sel]);say(up?'PART '+(sel+1)+' called.':'Not connected to the unit.',!up)};
+function showBusy(){$('bz').value=busy;$('bzo').value=busy+'%'}
+$('bz').oninput=()=>{busy=cl(+$('bz').value,10,300);keep('busy',busy);showBusy()};
+// ---- the room: the unit's reverb, as Roland DT1 messages through POST /sx. One message per 60 ms at most, one at a time, the last value always.
+const RV=['ROOM1','ROOM2','STAGE1','STAGE2','HALL1','HALL2','DELAY','PAN-DELAY'],
+ dt1=(a4,v)=>{const b=[0,0,0x10,a4&127,v&127],s=b.reduce((p,q)=>p+q,0);return[0xF0,0x41,0x10,0x46,0x12,...b,(128-s%128)%128,0xF7]},
+ hex=b=>b.map(x=>x.toString(16).padStart(2,'0')).join(' '),Q={};
+let room=json('room'),roomOn=Array.isArray(room)&&room.length==3?1:0,qt=0,fly=0;if(!roomOn)room=[4,80,70];
+function pump(){if(qt||fly)return;const k=Object.keys(Q)[0];if(k===undefined)return;const body=hex(dt1(+k,Q[k]));delete Q[k];qt=setTimeout(()=>{qt=0;pump()},60);
+ if(!location.hostname)return;fly=1;let c,t;try{c=new AbortController();t=setTimeout(()=>c.abort(),4000)}catch(e){}
+ fetch('/sx?wait=0',{method:'POST',headers:{'Content-Type':'text/plain'},body,signal:c&&c.signal}).then(r=>{if(!r.ok)throw 0}).catch(()=>say('The unit did not take the room setting.',1))
+  .then(()=>{clearTimeout(t);fly=0;pump()})}
+const sx=(a4,v)=>{Q[a4]=v;pump()},sendRoom=()=>{sx(13,room[0]);sx(14,room[1]);sx(15,room[2])};
+RV.forEach((n,i)=>$('rt').add(new Option(n,i)));
+function showRoom(){$('rt').value=room[0];$('rl').value=room[1];$('rlo').value=room[1];$('rm').value=room[2];$('rmo').value=room[2]}
+function setRoom(i,v){const first=!roomOn;room[i]=cl(v|0,0,i?127:7);roomOn=1;keep('room',JSON.stringify(room));showRoom();first?sendRoom():sx(13+i,room[i])}
+$('rt').onchange=()=>{setRoom(0,+$('rt').value);say('Room: '+RV[room[0]]+'.')};$('rl').oninput=()=>setRoom(1,+$('rl').value);$('rm').oninput=()=>setRoom(2,+$('rm').value);
+// ---- play, record, quiet
+function quiet(every){A.forEach((a,i)=>{off(a,i);if(!every&&!a.tch)return;tx(0xB0|i,123,0);tx(0xB0|i,10,64);tx(0xB0|i,121,0);tx(0xB0|i,7,127);tx(0xE0|i,0,64);a.tch=0;a.sp=a.sv=-9})}
+$('go').onclick=()=>{playing=playing?0:1;$('go').textContent=playing?'STOP':'PLAY';lit('go',playing);
+ if(!playing){quiet();say('Stopped.')}else{A.forEach(a=>a.next=0);if(roomOn)sendRoom();say(up?'Playing.':'Not connected to the unit yet.',!up)}};
+$('rec').onclick=()=>{on=on?0:1;lit('rec',on);say(on?'REC: drag a part the way it should walk, then let go.':'REC off: dragging moves a part and stops its path.')};
+$('hush').onclick=()=>{if(playing)$('go').onclick();quiet(1);say('All quiet.')};
+// ---- scenes: four on this phone
+let scene=cl(+keep('scene')||0,0,3);
+const SB=[0,1,2,3].map(s=>{const b=document.createElement('button');b.textContent='SCENE '+(s+1);b.onclick=()=>{scene=s;keep('scene',s);showScene();const o=json('scene'+s);
+ if(!o||!Array.isArray(o.A))return say('Scene '+(s+1)+' is empty: set the parts up, then SAVE TO SCENE.');
+ quiet();A=fresh(o.A);const now=performance.now();A.forEach(a=>a.t0=now);if(o.busy){busy=cl(+o.busy,10,300);keep('busy',busy);showBusy()}
+ if(Array.isArray(o.room)&&o.room.length==3){room=o.room.map((v,i)=>cl(v|0,0,i?127:7));roomOn=1;keep('room',JSON.stringify(room));showRoom();sendRoom()}
+ save();editor();say('Scene '+(s+1)+'.')};$('sc').appendChild(b);return b});
+function showScene(){SB.forEach((b,i)=>b.classList.toggle('l',i==scene))}
+$('sv').onclick=()=>{keep('scene'+scene,JSON.stringify({A:slim(),room:roomOn?room:null,busy}));say('Saved to scene '+(scene+1)+'.')};
+$('help').onclick=()=>say('Tap a number to pick a part, drag it on the circle. REC PATH + drag = it walks that way again and again. PLAY starts every part that is ON.');
+showScene();showBusy();showRoom();editor();requestAnimationFrame(tick);
+</script></html>

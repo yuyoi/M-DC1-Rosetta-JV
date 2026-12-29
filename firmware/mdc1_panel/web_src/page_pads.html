@@ -1,0 +1,92 @@
+<!doctype html><html lang=en><meta charset=utf-8>
+<!-- The page /pads of the Rosetta JV (Roland M-DC1): 16 pads, pad 1 bottom left like on an Akai. A pad is a note on one of the unit's
+ 8 parts; several fingers at once. Where the finger lands on the pad sets how hard it hits (top = hard) when TOUCH is on.
+ HOLD = a pad stays down until it is hit again. The notes go out as 3 MIDI bytes over the socket on port 81; the low 3 bits of the
+ status byte are the PART (0-7), the panel puts the note on the channel that part listens to. Nothing is kept in the unit. -->
+<meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><meta name=theme-color content="#1b1d21"><title>Rosetta JV pads</title>
+<style>*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;padding:12px 12px 40px;background:#1b1d21;color:#f2f4f6;font:500 15px/1.35 "Helvetica Neue",Arial,sans-serif;max-width:560px;overscroll-behavior:none}
+header{display:flex;align-items:baseline;gap:12px;border-bottom:1px solid #fff;margin-bottom:8px}
+h1{font-size:20px;margin:0;letter-spacing:2px;font-style:italic}header b{font-size:15px;letter-spacing:5px;color:#2A8CFF}
+header a{margin-left:auto;padding:10px 0;color:#d5dade;letter-spacing:1px}
+fieldset{border:1px solid #fff;border-radius:3px;margin:0 0 10px;padding:4px 10px 10px;min-width:0}
+legend{padding:0 6px;font-size:12px;font-weight:700;letter-spacing:2px;color:#fff}
+button{font:inherit;font-weight:700;color:inherit;border:1px solid #747b83;border-radius:3px;background:#272a2f;padding:10px 4px;min-height:46px;letter-spacing:.5px}
+button:disabled{opacity:.4}#gf button{font-size:12px;min-height:56px;touch-action:none}button.l{background:#2A8CFF;border-color:#2A8CFF;color:#030b16}button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.row{display:grid;gap:6px;margin-bottom:8px}.r8{grid-template-columns:repeat(8,1fr);gap:4px}.r4{grid-template-columns:repeat(4,1fr)}.r2{grid-template-columns:1fr 1fr}.r5{grid-template-columns:1fr 1fr 2fr 1fr 1fr}
+#pads{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 10px;touch-action:none}
+#pads div{position:relative;aspect-ratio:1;border-radius:6px;border:1px solid #5d646c;background:linear-gradient(#3a3e45,#24272c);box-shadow:inset 0 1px 0 #ffffff2e,0 2px 0 #000;touch-action:none;overflow:hidden}
+#pads div.d{background:linear-gradient(#58b0ff,#2A8CFF);border-color:#bfe0ff;box-shadow:0 0 14px #2A8CFF}
+#pads div b{position:absolute;left:8px;top:6px;font-size:13px;color:#aeb5bd}#pads div i{position:absolute;right:8px;bottom:6px;font:700 17px "Helvetica Neue",Arial,sans-serif;color:#fff}
+#pads div.d b,#pads div.d i{color:#030b16}
+#lcd{background:#06182b;border:1px solid #2A8CFF;border-radius:3px;color:#7fc0ff;font:700 14px/46px ui-monospace,Menlo,Consolas,monospace;text-align:center;white-space:nowrap;overflow:hidden}
+.f{display:grid;grid-template-columns:86px 1fr 58px;gap:8px;align-items:center;min-height:40px;font-variant:small-caps;letter-spacing:.5px}
+.f output{text-align:right;font-variant:normal;color:#2A8CFF;font-weight:700}input[type=range]{width:100%;accent-color:#2A8CFF}
+#say{color:#c3c9cf;min-height:22px;margin:4px 0 8px}#say.bad{color:#ff9b8a}p small{color:#c3c9cf;font-size:13px}
+</style>
+<header><h1>ROSETTA JV</h1><b>PADS</b><a href="/">&lsaquo; back</a></header>
+<p id=say role=status>Not connected yet.</p>
+<div id=pads role=group aria-label="Sixteen pads, pad 1 bottom left"></div>
+<div class="row r4"><button id=hold aria-pressed=false>HOLD</button><button id=touch aria-pressed=false>TOUCH</button><button id=hush style="grid-column:span 2">ALL QUIET</button></div>
+<fieldset><legend>PART</legend><div class="row r8" id=pb role=group aria-label="Which of the eight parts the pads play" style="margin:0"></div></fieldset>
+<fieldset><legend>SAMPLE</legend><div class="row r2" style="margin:0"><button id=chops aria-pressed=false>CHOPS</button><button id=pitch aria-pressed=false>PITCH</button></div></fieldset>
+<fieldset id=gf><legend>GRAIN FX</legend><div class="row r5" style="grid-template-columns:repeat(5,1fr);margin:0"><button id=g1>STUTTER</button><button id=g2>LONG STUT</button><button id=g3>FREEZE</button><button id=g4>BACK</button><button id=g5>MIX</button></div><p style="margin:6px 0 0"><small id=gs>Hold a button while a pad sounds. With HOLD on it stays until you hit it again.</small></p></fieldset>
+<fieldset><legend>NOTES</legend>
+ <div class="row r5"><button id=o1 aria-label="An octave down">&minus;12</button><button id=s1 aria-label="A semitone down">&minus;1</button><div id=lcd aria-live=polite></div><button id=s2 aria-label="A semitone up">+1</button><button id=o2 aria-label="An octave up">+12</button></div>
+ <div class="row r4" id=sc role=group aria-label="Scale of the pads" style="margin:0"></div></fieldset>
+<fieldset><legend>HIT</legend>
+ <div class=f><span>Hard</span><input type=range id=vel min=1 max=127 aria-label="How hard a pad hits when TOUCH is off, and at the top of a pad when it is on"><output id=velo></output></div></fieldset>
+<p><small>Pad 1 is bottom left. A pad plays one note on the PART you picked: the sound is whatever that part holds, a Roland patch or one of your own samples.
+ SAMPLE (part 3, with one of your own samples loaded): CHOPS = each pad starts the sample at its own point, at its own pitch, and plays on while you hold it; PITCH = the whole sample at 16 pitches, pad 9 is its own.
+ TOUCH on: hit a pad near its top for a hard hit, near its bottom for a soft one. HOLD: a pad stays down until you hit it again. The sample engine plays up to 6 notes at once.</small></p>
+<script>
+const $=id=>document.getElementById(id),NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],name=n=>NN[n%12]+(Math.floor(n/12)-1);
+const SC={CHROMATIC:[0,1,2,3,4,5,6,7,8,9,10,11],MAJOR:[0,2,4,5,7,9,11],MINOR:[0,2,3,5,7,8,10],PENTA:[0,3,5,7,10]};
+let S={part:2,base:48,scale:'CHROMATIC',vel:110,touch:1,hold:0};
+try{const o=JSON.parse(localStorage.getItem('jv_pads'));if(o&&typeof o=='object')for(const k in S)if(typeof o[k]==typeof S[k])S[k]=o[k]}catch(e){}
+if(!SC[S.scale])S.scale='CHROMATIC';S.part=Math.max(0,Math.min(7,S.part|0));S.base=Math.max(0,Math.min(108,S.base|0));S.vel=Math.max(1,Math.min(127,S.vel|0));
+const keep=()=>{try{localStorage.setItem('jv_pads',JSON.stringify(S))}catch(e){}};
+function say(t,bad){$('say').textContent=t;$('say').className=bad?'bad':''}
+// ---- the unit's socket: MIDI bytes as they are, 3 at a time
+let ws,up=0;
+(function go(){if(!location.hostname)return say('Opened as a file: there is no unit to play.',1);
+ try{ws=new WebSocket('ws://'+location.hostname+':81/');ws.binaryType='arraybuffer';ws.onopen=()=>{up=1;say('Connected. Hit a pad.');ws.send('grain off')};ws.onmessage=e=>{if(typeof e.data=='string'&&e.data.startsWith('grain '))grains(+e.data.split(' ')[1])};
+  ws.onclose=()=>{up=0;for(const i in on)lamp(i,0);on={};say('Not connected to the unit. Trying again.',1);setTimeout(go,1500)}}catch(e){}})();
+const tx=(a,b,c)=>{if(ws&&ws.readyState==1)ws.send(new Uint8Array([a,b,c]))};
+// ---- the pads. on[i] = the note and part that went out for pad i, so it is let go on the same ones whatever changed since
+let on={};const fingers={};
+const note=i=>{const s=SC[S.scale];return Math.min(127,S.base+12*Math.floor(i/s.length)+s[i%s.length])};
+const pad=[];
+for(let r=3;r>=0;r--)for(let c=0;c<4;c++){const i=r*4+c,d=document.createElement('div');d.innerHTML='<b>'+(i+1)+'</b><i></i>';d.setAttribute('role','button');d.setAttribute('aria-label','Pad '+(i+1));
+ d.onpointerdown=e=>{e.preventDefault();try{d.setPointerCapture(e.pointerId)}catch(x){}
+  if(S.hold&&on[i]){off(i);return}if(on[i])return;
+  const b=d.getBoundingClientRect(),h=Math.max(0,Math.min(1,1-(e.clientY-b.top)/b.height)),v=S.touch?Math.max(1,Math.round(S.vel*(.3+.7*h))):S.vel;
+  hit(i,v);if(!S.hold)fingers[e.pointerId]=i};
+ d.onpointerup=d.onpointercancel=e=>{const k=fingers[e.pointerId];if(k!==undefined){delete fingers[e.pointerId];off(k)}};
+ d.oncontextmenu=e=>e.preventDefault();pad[i]=d;$('pads').appendChild(d)}
+function lamp(i,l){pad[i].classList.toggle('d',!!l)}
+function hit(i,v){const n=note(i);on[i]={n,p:S.part};tx(0x90|S.part,n,v);lamp(i,1);$('lcd').textContent='P'+(i+1)+' '+name(n)+' '+v}
+function off(i){const o=on[i];if(!o)return;delete on[i];tx(0x80|o.p,o.n,0);lamp(i,0)}
+function quiet(all){for(const i in on)off(i);for(const k in fingers)delete fingers[k];if(all)tx(0xB0|S.part,123,0)}
+// ---- grain effects: the order of the sample's grains, changed in the unit while it plays
+let gn=-1,gl=0;const GX=[['g1','stutter 2'],['g2','stutter 5'],['g3','stutter 1'],['g4','back'],['g5','mix']];
+function grains(n){if(n==gn)return;gn=n;for(const[i]of GX)$(i).disabled=!n;$("gs").textContent=n?'Hold a button while a pad sounds. With HOLD on it stays until you hit it again.':'The sample in the unit has no grains. Load one made with grains.'}
+function gfx(i){if(ws&&ws.readyState==1)ws.send('grain '+(i<0?'off':GX[i][1]));GX.forEach(([id],k)=>$(id).classList.toggle('l',k==i));gl=i+1}
+GX.forEach(([id],i)=>{const b=$(id);b.onpointerdown=e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(x){}if(b.disabled)return;gfx(S.hold&&gl==i+1?-1:i)};b.onpointerup=b.onpointercancel=()=>{if(!S.hold&&gl==i+1)gfx(-1)};b.oncontextmenu=e=>e.preventDefault()});
+// ---- what the pads play
+function show(){for(let i=0;i<16;i++)pad[i].lastChild.textContent=name(note(i));const ch=S.scale=='CHROMATIC'&&S.part==2,m=ch&&S.base==36?'chops':ch&&S.base==52?'pitch':'';$('lcd').textContent=(m=='chops'?'CHOPS ':'')+name(note(0))+' .. '+name(note(15));
+ for(const id of['chops','pitch']){$(id).classList.toggle('l',m==id);$(id).setAttribute('aria-pressed',m==id)}
+ parts.forEach((b,i)=>{b.classList.toggle('l',i==S.part);b.setAttribute('aria-pressed',i==S.part)});scales.forEach(b=>{b.classList.toggle('l',b.textContent==S.scale);b.setAttribute('aria-pressed',b.textContent==S.scale)});
+ for(const[k,id]of[['hold','hold'],['touch','touch']]){$(id).classList.toggle('l',!!S[k]);$(id).setAttribute('aria-pressed',!!S[k])}
+ $('vel').value=S.vel;$('velo').textContent=S.vel;keep()}
+const parts=[...Array(8)].map((_,i)=>{const b=document.createElement('button');b.textContent=i+1;b.onclick=()=>{quiet(1);S.part=i;show()};$('pb').appendChild(b);return b});
+const scales=Object.keys(SC).map(k=>{const b=document.createElement('button');b.textContent=k;b.onclick=()=>{quiet();S.scale=k;show()};$('sc').appendChild(b);return b});
+const move=d=>()=>{quiet();S.base=Math.max(0,Math.min(108,S.base+d));show()};
+$('o1').onclick=move(-12);$('s1').onclick=move(-1);$('s2').onclick=move(1);$('o2').onclick=move(12);
+const mode=b=>()=>{quiet(1);S.part=2;S.scale='CHROMATIC';S.base=b;show()};$('chops').onclick=mode(36);$('pitch').onclick=mode(52);
+$('hold').onclick=()=>{quiet();if(gl)gfx(-1);S.hold=S.hold?0:1;show()};$('touch').onclick=()=>{S.touch=S.touch?0:1;show()};
+$('hush').onclick=()=>{quiet(1);say(up?'All quiet.':'Not connected to the unit.',!up)};
+$('vel').oninput=e=>{S.vel=+e.target.value;$('velo').textContent=S.vel;keep()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)quiet(1)});addEventListener('pagehide',()=>quiet(1));
+show();
+</script>

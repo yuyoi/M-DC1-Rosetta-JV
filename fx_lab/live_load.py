@@ -1,0 +1,9 @@
+"""how hard is it really? Silent. For each number of keys: ticks a second (should be TPM*1000), visits a second against what the keys need, and how long Roland's own software takes to answer a question.   PLAN=.. TPM=2 python fx_lab/live_load.py 0 6 12 16 20 24 28"""
+import sys, os, time, pickle; sys.path[:0] = ['tools', 'fx_lab']; import numpy as np, unit_link as U, build_chain as C; plan = pickle.load(open(os.environ['PLAN'], 'rb')); tpm = int(os.environ.get('TPM', 4)); KEYS = [60, 55, 64, 52, 67, 48, 57, 62, 53, 65, 59, 50, 45, 69, 71, 47, 58, 66, 49, 54, 61, 63, 56, 51, 46, 68, 70, 44]; l = U.Link(U.Http()); WIN = 1.0 if plan.get('loop') or plan.get('gloop') else min(1.0, .53 * len(plan['starts']) * plan['N'] / plan['rate'] - .3)          # up to key 71 (x 1.89) the sample must not end inside the window; print('alive', l.version() == 3); l.midi(0xB2, 7, 0)
+def cnt(): t0 = time.perf_counter(); b = l.read(0x88, C.CNT, 12); t1 = time.perf_counter(); return (t0 + t1) / 2, t1 - t0, b[0] << 8 | b[1], b[2] << 8 | b[3], b[8]
+for nk in map(int, sys.argv[1:]):
+    keys = KEYS[:nk]; nk and l.midi(*[v for k in keys for v in (0x92, k, 60)]); time.sleep(.1); s = [cnt()]
+    while s[-1][0] - s[0][0] < WIN: s.append(cnt())
+    nk and l.midi(*[v for k in keys for v in (0x82, k, 0)]); a, b = s[0], s[-1]; dt = b[0] - a[0]; need = plan['rate'] / plan['N'] * sum(2 ** ((k - 60) / 12) for k in keys); d = lambda i: (b[i] - a[i]) & 0xFFFF; rt = [q[1] * 1000 for q in s]; time.sleep(.8)
+    print('%2d keys: ticks %5.0f a second (wanted %d) | visits %5.0f a second, needed %5.0f = %3.0f %% | answer time middle %3.0f ms, slowest %3.0f ms (%d asked) | late %d' % (nk, d(3) / dt, tpm * 1000, d(2) / dt, need, 100 * d(2) / dt / need if nk else 100, np.median(rt), max(rt), len(s), (b[4] - a[4]) & 255), flush=True)
+l.midi(0xB2, 7, 100); print('alive', l.version() == 3)

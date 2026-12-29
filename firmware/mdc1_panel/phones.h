@@ -21,5 +21,7 @@ struct Phones : WebSocketsServer {
   void start() { begin(); enableHeartbeat(2500, 2000, 2); }
   void screen(uint8_t* b, size_t n) { for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) if (here(i)) { behind[i] = !takes(i); if (!behind[i]) sendBIN(i, b, n); } }
   void tell(String s) { for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) if (here(i) && takes(i)) sendTXT(i, s); }
+  uint32_t basses = 0;                               // the bass line pages (they said "303"): they hear the clock (tb.h)
+  void tellBass(String s) { for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) if (basses >> i & 1 && here(i) && takes(i)) sendTXT(i, s); }
   int late() { for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) if (behind[i]) { if (!here(i)) behind[i] = false; else if (takes(i)) { behind[i] = false; return i; } } return -1; }
 };

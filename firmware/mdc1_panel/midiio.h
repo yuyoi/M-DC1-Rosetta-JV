@@ -13,6 +13,7 @@ static Entry ring[RING]; static uint32_t seq = 0;               // seq = entries
 static uint8_t* sx = nullptr; static uint32_t sxn = 0, sxmax = 0; static bool insx = false;
 static uint8_t run = 0, need = 0, have = 0, d[2];
 static void (*onBackend)(const uint8_t* b, uint32_t n) = nullptr;   // SysEx with manufacturer ID 7D = our own code in the M-DC1, never logged
+static bool grab = false; static String back;                 // /sx wants the 7D answers too: while grab is on they are also kept here, one hex line each
 static void (*onSysex)(const uint8_t* b, uint32_t n) = nullptr;     // every other whole SysEx
 static uint32_t nIn = 0, nOut = 0, nSense = 0, nOver = 0, nCut = 0, lastTx = 0;
 static const char X[] = "0123456789abcdef";
@@ -58,7 +59,7 @@ static void poll() {
     if (c >= 0xF8) { if (c == 0xFE) nSense++; continue; }       // real-time bytes can sit inside anything: ignored
     if (c & 0x80) {
       if (insx) {
-        if (c == 0xF7) { if (sxn < sxmax) sx[sxn++] = c; if (onBackend && sxn > 3 && sx[1] == 0x7D) onBackend(sx, sxn); else { note('i', sx, sxn); if (onSysex) onSysex(sx, sxn); } } else nCut++;      // another status byte cuts a SysEx short
+        if (c == 0xF7) { if (sxn < sxmax) sx[sxn++] = c; if (onBackend && sxn > 3 && sx[1] == 0x7D) { if (grab && back.length() < 20000) { back += hex(sx, sxn); back += '\n'; } onBackend(sx, sxn); } else { note('i', sx, sxn); if (onSysex) onSysex(sx, sxn); } } else nCut++;      // another status byte cuts a SysEx short
         insx = false;
       }
       if (c == 0xF0) { insx = true; sxn = 0; sx[sxn++] = c; run = 0; }
@@ -73,10 +74,31 @@ static void poll() {
   }
 }
 
+// The quiet time is only kept between two SysEx messages (those are what the JV family drops): notes and controllers go at once,
+// so the bass line's clock (tb.h, its own task) is not held up. One sender at a time.
+#ifdef ESP_PLATFORM
+static SemaphoreHandle_t txLock = nullptr;
+static void lock() { if (!txLock) txLock = xSemaphoreCreateMutex(); xSemaphoreTake(txLock, portMAX_DELAY); }
+static void unlock() { xSemaphoreGive(txLock); }
+#else
+static void lock() {} static void unlock() {}
+#endif
+// A SysEx waits for its quiet time (since the END of the last SysEx, whatever went in between) with the line FREE: a note is never held
+// back by a waiting SysEx, only by one that is on the wire (12 bytes = 4 ms). Found 2026-12-26: the wait used to sit inside the lock, and
+// the bass line stumbled whenever a knob moved.
+// Two of OUR backend messages (F0 7D) in a row need no quiet time: the backend takes them back to back (boot.h and grain.h send them glued together).
+static uint32_t lastSxTx = 0; static bool anySx = false, lastOurs = false;
 static bool send(const uint8_t* b, uint32_t n, bool log = true) {
   if (!n) return false;
-  uint32_t since = millis() - lastTx; if (since < MIDI_GAP_MS) delay(MIDI_GAP_MS - since);
-  M.write(b, n); M.flush(); lastTx = millis(); nOut += n; if (log) note('o', b, n);
+  bool sx = b[0] == 0xF0, ours = sx && n > 1 && b[1] == 0x7D;
+  for (;;) {
+    lock();
+    if (!sx || !anySx || (ours && lastOurs) || millis() - lastSxTx >= MIDI_GAP_MS) break;
+    unlock(); delay(1);
+  }
+  M.write(b, n); M.flush(); lastTx = millis(); if (sx) { lastSxTx = lastTx; anySx = true; lastOurs = ours; } nOut += n;
+  unlock();
+  if (log) note('o', b, n);
   return true;
 }
 }  // namespace midiio

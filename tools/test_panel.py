@@ -70,7 +70,7 @@ BOOT = 14_500_000
 def stock_ram(nudge):
     s = Rig('dumps/mdc1_ic10_be.bin', junk=False); s.run(300_000); s.e.cycles += nudge; s.run(BOOT - 300_000); return bytes(s.e.ram)
 def stock_hex(n): return stock_ram(n).hex()
-def ours(): r = Rig('build/mdc1_backend_be.bin'); r.run(BOOT); return r
+def ours(): r = Rig(os.environ.get('ROMIMG', 'build/mdc1_backend_be.bin')); r.run(BOOT); return r
 def stock(): r = Rig('dumps/mdc1_ic10_be.bin', junk=False); r.run(BOOT); return r
 # Every part boots its own unit, so they run side by side.
 def p_boot(nudged):

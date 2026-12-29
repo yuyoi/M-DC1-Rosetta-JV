@@ -9,6 +9,9 @@
 #define MIDI_TX_INVERT false  // false = through a Schottky diode (or straight), true = through an NPN transistor, which flips the signal
 #define MIDI_GAP_MS   25      // quiet time between two messages we send: the JV family drops SysEx that comes faster
 
+// ---- the empty wave ROM slot IC1 (docs/wiring_one_byte.png). Half one: only the select, through 1k / 2.2k. Not soldered yet.
+#define PIN_SLOT_SEL  16
+#define PIN_SLOT_TEST 17      // nothing connected: /slot?test=1 makes its own pulses here to check the listener
 
 // ---- colour screen: same pins as the S2000 panel, so the same ribbon and screen drivers carry over.
 #define PIN_TFT_SDA   13
