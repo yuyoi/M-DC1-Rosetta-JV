@@ -1,5 +1,7 @@
 <p align="center"><a href="https://yuyoi.github.io/"><img src="https://yuyoi.github.io/img/rosetta-os-banner.png" width="100%" alt="Rosetta OS, new firmware for old gear: pixel art of the Hex Girl in a dragon hoodie"></a></p>
 
+<p align="center"><a href="https://www.facebook.com/profile.php?id=61598448387037"><img src="https://img.shields.io/badge/Facebook-follow%20Rosetta%20OS-0866FF?logo=facebook&logoColor=white" alt="Follow Rosetta OS on Facebook"></a></p>
+
 # Rosetta JV: the Roland M-DC1 mod (custom firmware + colour screen + patch library)
 
 > **23 December 2026 · JSW (JunkSmith Wizard / [yuyoi](https://github.com/yuyoi))**
